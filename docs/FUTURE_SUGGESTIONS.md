@@ -1,0 +1,160 @@
+# Harness Sync: future suggestions
+
+As of 2026-11-24. Ideas and open decisions kept out of the current skill, whose scope stays "improve the user's
+existing harnesses as they are" (see [CURRENT_SKILL.md](CURRENT_SKILL.md)). Nothing here is planned until it is
+decided.
+
+| #  | Suggestion                                                  | Status                                         |
+|----|-------------------------------------------------------------|------------------------------------------------|
+| 1  | Ask users about their biggest pain with Claude Code setups  | not now: outside the scope                     |
+| 2  | Deeper use of Claude Code's built-in check commands         | idea                                           |
+| 3  | Review the community `harness-doctor` skill                 | idea                                           |
+| 4  | Where the shared library lives                              | decided: in the plugin's repo; prepared locally 2026-11-24 |
+| 5  | Package both skills as a plugin in the team marketplace     | prepared locally 2026-11-24; publishing later  |
+| 6  | Keep the plugin current with new Claude Code releases       | decided: one scheduled cloud run, later        |
+| 7  | Starter bundles for projects without a harness              | dropped 2026-11-24                             |
+| 8  | How library additions are contributed and reviewed          | open                                           |
+| 9  | Bundles, or linked practices only                           | open                                           |
+| 10 | Confirm before adjusting, then update the plugin repo       | confirm part built 2026-11-24; repo update needs items 4 and 5 |
+
+## 1. Ask users about their biggest pain
+
+This was the first question in the feedback document "Harness Sync: idea for feedback": "Would you use it? What
+is your biggest pain with Claude Code setups today?" It was removed on 2026-11-24. Anyone who runs the skill
+already wants it, and the skill only improves existing harnesses.
+
+What the question was for: finding setup problems the skill doesn't cover, such as permission prompts or the
+context cost of skills and MCP servers, so the scope or the library could grow to meet them.
+
+Possible forms later:
+
+- one question in team feedback, asked before showing the tool, so its answers aren't shaped by it;
+- an optional line at the end of a run ("anything about your setup that still bothers you?") whose answers
+  become library candidates.
+
+Open: whether to widen the scope at all.
+
+## 2. Built-in check commands
+
+The commands from the list shared on 2026-11-24, checked against the changelog and the docs:
+
+| Command                                         | Since      | Checks                                                     | Covers                    | Changes files? |
+|-------------------------------------------------|------------|------------------------------------------------------------|---------------------------|----------------|
+| `/doctor prompt-audit` (`/checkup prompt-audit`) | 2.1.283   | CLAUDE.md, CLAUDE.local.md, AGENTS.md, rules, skills, commands, subagents and output styles: instructions written for older models, references to files or commands that don't exist, files that contradict each other | user level and the current project; a path narrows it | proposes edits, applies only when asked |
+| `/skill-doctor`                                 | 2.1.261 in the changelog (the docs say 2.1.252) | each skill's context cost and how often it is used; never-invoked skills; plugins not used recently | the skills loaded in the session | report only |
+| `/doctor` (`/checkup`)                          | long-standing | installation and setup health; since 2.1.206 it also proposes trimming checked-in CLAUDE.md content Claude could derive from the code | the machine and the current project | proposes |
+
+A fourth entry in that list, the community `harness-doctor` skill, is item 3.
+
+Today the skill doesn't use these commands. It only leaves stale code paths and contradictions inside one project
+to prompt-audit.
+
+Ideas:
+
+- **A "Run these yourself" list at the end of each run.** Built on 2026-11-24 and taken out the same day, to keep
+  the skill to its scope for now. The report would end with the commands below; Claude doesn't start them, the
+  user types them in a session opened in the named folder, and only commands the installed version has are
+  listed:
+    - `/doctor prompt-audit` (2.1.283+) in each project with new or changed instruction files, ideally before the
+      next harness-sync run;
+    - `/skill-doctor` (2.1.261+) in a project with many skills, so unused ones can be switched off
+      (`skillOverrides`) or removed;
+    - `/doctor` once per machine after Claude Code updates or setup changes;
+    - `/init` in a project the inventory lists as having no harness, if the user works there.
+- **Run them headless per project** and feed the results into the proposal table, for example proposing
+  `skillOverrides` `off` for skills a project never uses. Per the docs, `claude -p "/skill-doctor"` prints a text
+  report, and bundled aliases such as `/checkup` work in `-p` mode since 2.1.233. Costs one extra Claude session
+  per project; prompt-audit's proposed edits need approval, which `-p` can't show. Untested.
+- **Read a prompt-audit report the user saved**, so the skill doesn't re-check the same things.
+- **Let Claude start them itself.** The docs don't say whether Claude can invoke `/doctor`; today only the user
+  types it.
+
+Sources: [audit your instruction files](https://code.claude.com/docs/en/memory#audit-your-instruction-files),
+[skills](https://code.claude.com/docs/en/skills) ("Check your setup with /doctor", "Find unused skills"),
+[changelog](https://code.claude.com/docs/en/changelog).
+
+## 3. Community `harness-doctor` skill
+
+`jubscodes/harness-doctor` on GitHub, as of 2026-11-24: MIT license, 8 stars, 4 commits. Installed as a skill
+folder (`git clone` into `~/.claude/skills/` or `npx skills add`). It audits one repo per run: the CLAUDE.md
+contract, skill descriptions, guides and feedback sensors (tests, linters, CI), PreToolUse hooks and memory. It
+outputs a scorecard with prioritised fixes and offers to apply the easy ones. Its `scripts/` folder was not
+reviewed.
+
+Recommendation: don't make it a dependency. It overlaps the built-in commands, its scripts are unreviewed, and
+sharing Harness Sync would pass that risk to colleagues.
+
+Worth taking: a library practice on **feedback sensors**, meaning the harness tells Claude which checks it can
+run itself (tests, linters, type checks, CI). Write it only after reading the repo's reference files.
+
+## 4. Where the shared library lives
+
+Decided on 2026-11-24: in the plugin's own repository. Prepared the same day: the local plugin repository holds
+`library/`, and `library_dir` in `~/.claude/harness-sync/config.json` points to it. The scheduled cloud run
+(item 6) and the plugin repo updates (item 10) work on that repository once it is pushed.
+
+Open: how an installed user reads and writes the library. An installed plugin is a read-only cached copy, but
+harness-sync writes library entries (steps 6 and 10). Either each user points `library_dir` at their own clone of
+the plugin repository, or new entries reach the shared copy through pull requests (item 8).
+
+## 5. Plugin in the team marketplace
+
+Prepared on 2026-11-24 in a local git repository, in the layout the team's plugins already use: each plugin in its
+own `plugin.<name>` repository, listed by git URL in the marketplace repository's `marketplace.json` (today
+`marketplace.team`). It holds `.claude-plugin/plugin.json`, `skills/`, `library/`, `docs/`, `README.md`, and
+`.claude/CLAUDE.md` for working on the repository. Until it is published, the personal skills in `~/.claude/skills`
+are directory junctions to `skills/` there.
+
+To publish: create the `plugin.harness-sync` repository and push, add its entry to `marketplace.json`, install the
+plugin, then remove the two junctions so the skills don't load twice. `${CLAUDE_SKILL_DIR}` then points at the
+plugin copy, the data stays in `~/.claude/harness-sync/`, and the commands become `/harness-sync:harness-sync`.
+Claude Code doesn't load a CLAUDE.md shipped in a plugin, and rules aren't a plugin component, so harness content
+stays in `~/.claude` and the projects.
+
+## 6. Keeping the plugin current with new Claude Code releases
+
+Decided on 2026-11-24, for later: one scheduled cloud run (`/schedule`) checks the newest Claude Code docs and
+changelog and updates the plugin in the marketplace repo: its library entries, and the skills where the docs
+change how they should work. It runs `/harness-library-refresh` and needs items 4 and 5.
+
+Not chosen: a local Windows Task Scheduler job on each user's machine.
+
+Open: whether the run opens a pull request or commits directly (see item 8).
+
+## 7. Starter bundles for projects without a harness (dropped)
+
+Proposed on 2026-11-24: offer a fitting bundle to a project that has no harness yet. Dropped the same day,
+because choosing a bundle needs the project's code, which is outside the scope. Pointing such projects to
+`/init` (item 2) is the alternative.
+
+## 8. How library additions are contributed and reviewed
+
+Moved here on 2026-11-24 from the feedback document's questions: "Would you add practices to a shared library,
+and how should additions be reviewed: pull requests, one owner, something else?"
+
+Open until the library is in the marketplace repo (item 4). With item 10, additions arrive automatically from
+every user's runs, so the review step is what decides what reaches everyone.
+
+## 9. Bundles, or linked practices only
+
+Moved here on 2026-11-24 from the feedback document's questions: "Are bundles useful, or would linked practices
+be enough?"
+
+Today the library has both: `requires` links between practices, and bundles as named sets that are complete
+under those links. Revisit once real runs have produced bundles.
+
+## 10. Confirm before adjusting, then update the plugin repo
+
+Proposed on 2026-11-24. Everything except the plugin repo update was built into the skill the same day (see "How
+a run works" in [CURRENT_SKILL.md](CURRENT_SKILL.md)):
+
+- **Built:** the report is the proposal, and no harness file changes before the user has checked it. The skill
+  asks "Is there anything you want adjusted before I start?" until the answer is no, then "Are you sure you want
+  to start the adjustments?". The library is written once after the analysis, and again only for changes the user
+  asked for that differ from the report, on yes or no. Rows the user only picked or left out are already in it.
+- **Later, with items 4 and 5:** after the adjustments, update the plugin repo in the background. The user may
+  make several suggestions or changes in one session, so the repo is updated once, when the user has finished,
+  not after each change. A harness-sync run that ends with its final report updates the plugin repo the same way.
+
+Open: how "finished" is recognised (the user says so, or the session ends), and whether an update is a commit or
+a pull request (item 8).
