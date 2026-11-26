@@ -22,9 +22,21 @@ choices stay in their own `decisions.jsonl`.
 | `~/.claude/harness-sync/config.json`    | library location, private terms and hosts         | never         |
 | `~/.claude/harness-sync/state.json`, `log.md` | last run, changelog version, file fingerprints (no content), run history | never |
 | run reports (private artifacts, or `~/.claude/harness-sync/reports/`) | what one run changed, with project names and paths | never |
+| `~/.claude/harness-sync/library-sync.json`, `library-upstream/` | the last library sync: file hashes, and the fetched shared copy | never (local cache) |
 
-The library folder defaults to `~/.claude/harness-sync/library/`; `library_dir` in config.json moves it (for
-example into a git repo when it gets shared). Everything else stays in `~/.claude/harness-sync/`.
+The library folder defaults to `~/.claude/harness-sync/library/`; `library_dir` in config.json moves it.
+Everything else stays in `~/.claude/harness-sync/`.
+
+**The shared copy and the sync.** The shared library is `library/` in the plugin's repository, on the branch that
+`library-source.json` next to `library.py` names (`library_source` in config.json overrides it). Every run starts
+with `library.py sync`: it shallow-clones or updates that branch into `~/.claude/harness-sync/library-upstream/`
+and copies new and changed files into the library folder, then regenerates `INDEX.md`. A file the user changed
+since the last sync is kept (deleting it takes the shared version at the next sync), files only the local copy
+has stay, and nothing is deleted; `library-sync.json` holds the hash of each file as last synced. When git can't
+reach the shared copy, the copy inside the installed plugin is used, and from it only missing files are added,
+because it can be older than the last fetch. A library folder that is itself a clone of the shared repository
+(the maintainer's) sets `library_sync: false` in config.json. Entries a run adds stay in the local copy until
+they are pushed back to the shared copy (not built yet).
 
 ## Entry format
 

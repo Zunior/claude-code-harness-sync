@@ -1,8 +1,9 @@
 # Harness Sync: current skill
 
-As of 2026-11-24 (Claude Code 2.1.330 installed; docs and changelog checked up to 2.1.331).
+As of 2026-11-26 (Claude Code 2.1.330 installed; docs and changelog checked up to 2.1.331).
 
-Harness Sync is a pair of personal Claude Code skills that improve a user's **existing harnesses as they are**:
+Harness Sync is a pair of Claude Code skills, published as the `harness-sync` plugin in the team's dev catalog
+(`team-marketplace-dev`), that improve a user's **existing harnesses as they are**:
 the user level (`~/.claude`), the Claude Desktop config, and every project's harness. It checks them against
 the current official docs and a library of good practices, publishes a report of proposed changes per target,
 and applies only what the user confirms after checking it. Ideas outside this scope are in
@@ -33,10 +34,15 @@ Out of scope:
 
 ## Files
 
-The skills and the library live in this repository (the plugin in preparation). `~/.claude/skills/harness-sync`
-and `~/.claude/skills/harness-library-refresh` are directory junctions to `skills/` here, so they still load as
-personal skills, and `library_dir` in `~/.claude/harness-sync/config.json` points to `library/` (since
-2026-11-24). Personal data stays in `~/.claude/harness-sync/`.
+The skills and the library live in this repository, pushed on 2026-11-26 to `plugin.harness-sync` in the
+`<project>` Azure DevOps project (branches `main` and `develop`) and listed in the dev catalog at
+`develop`. Colleagues install the plugin from that catalog; their library is a local copy that each run syncs from
+`library/` on `main` (see "The library" below).
+
+On the maintainer's machine, `~/.claude/skills/harness-sync` and `~/.claude/skills/harness-library-refresh` are
+directory junctions to `skills/` here, so they load as personal skills; `library_dir` in
+`~/.claude/harness-sync/config.json` points to `library/` here, and `library_sync` is `false` so a sync never
+writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 
 | Path                                               | Contents                                                       | Shared later? |
 |----------------------------------------------------|----------------------------------------------------------------|---------------|
@@ -44,7 +50,8 @@ personal skills, and `library_dir` in `~/.claude/harness-sync/config.json` point
 | `skills/harness-sync/LIBRARY.md`                   | library entry format and rules                                 | yes           |
 | `skills/harness-sync/inventory.py`                 | inventory of every harness; change snapshot                    | yes           |
 | `skills/harness-sync/changelog.py`                 | harness-related changelog lines since the last run             | yes           |
-| `skills/harness-sync/library.py`                   | library lint, index, decisions, dependencies, bundles          | yes           |
+| `skills/harness-sync/library.py`                   | library lint, index, sync, decisions, dependencies, bundles    | yes           |
+| `skills/harness-sync/library-source.json`          | where the shared library is: repository URL, branch, folder    | yes           |
 | `skills/harness-library-refresh/SKILL.md`          | the refresh procedure                                          | yes           |
 | `library/`                                         | practices, `bundles/`, generated `INDEX.md`                    | yes           |
 | `.claude-plugin/plugin.json`, `README.md`          | plugin manifest and overview                                   | yes           |
@@ -53,6 +60,8 @@ personal skills, and `library_dir` in `~/.claude/harness-sync/config.json` point
 | `~/.claude/harness-sync/state.json`                | last run, changelog version, file fingerprint snapshot (no content) | no       |
 | `~/.claude/harness-sync/decisions.jsonl`           | which practice was applied or declined where, and why          | no            |
 | `~/.claude/harness-sync/log.md`                    | run history, with each run's report link                       | no            |
+| `~/.claude/harness-sync/library/`                  | the user's library copy (the default `library_dir`)            | its entries are the shared ones plus the user's own |
+| `~/.claude/harness-sync/library-sync.json`, `library-upstream/` | the last library sync: file hashes, and the fetched shared copy | no   |
 | private Claude artifacts "Harness sync report YYYY-MM-DD" | one report per run; `~/.claude/harness-sync/reports/` when no artifact can be published | no |
 
 ## How a run works
@@ -71,8 +80,9 @@ Steps (numbered as in `SKILL.md`):
    The built-in `claude-code-guide` agent checks the docs for each item.
 2. **Inventory (steps 2-3):** `inventory.py` lists every harness. Projects come from `~/.claude.json`, plus
    `extra_projects` and `scan_parents` in `config.json`. `--since last` compares with the snapshot.
-3. **Library (step 4):** `library.py list` and `matrix` show which practices are open for which target, and
-   which bundles fit.
+3. **Library (step 4):** `library.py sync` first brings the shared library's new and changed practices into the
+   local copy, keeping the user's own edits. Then `library.py list` and `matrix` show which practices are open for
+   which target, and which bundles fit.
 4. **Recommendations (step 5):** candidates from the suggestion, open practices, bundles and docs changes; a sweep
    (lift, push down, duplicates, stale references, conflicts between levels, drift between mirrored copies);
    harvest of good practices from the user's own harnesses; the impact check for every global candidate; one
@@ -168,6 +178,17 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 - `library.py check` enforces the format, dependency rules, bundle completeness and sharing safety: private
   terms from `config.json`, the user's own name, absolute paths, emails, IP addresses, credentials and private
   hosts.
+- **Shared copy and sync** (built 2026-11-26). The shared library is `library/` on `main` of the plugin
+  repository (`library-source.json`; `library_source` in `config.json` overrides it). Every run of either skill
+  starts with `library.py sync`: a shallow git clone or update of that branch into
+  `~/.claude/harness-sync/library-upstream/`, then new and changed files are copied into the user's library copy
+  and `INDEX.md` is regenerated. A file the user changed since the last sync is kept (deleting it takes the
+  shared version next time); files only the local copy has stay; nothing is deleted. Without git access, the
+  copy inside the installed plugin is used, and only missing files are added from it, because it can be older
+  than the last fetch. A library change therefore reaches every user at their next run, with no plugin
+  release. `library_sync: false` turns it off, for a library folder that is a clone of the shared repository.
+  Entries a run adds stay in the local copy: pushing them back (item 11 in
+  [FUTURE_SUGGESTIONS.md](FUTURE_SUGGESTIONS.md)) is not built yet.
 
 ## Safety rails
 
@@ -195,10 +216,13 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 | `library.py deps ID --target T`                    | what a practice requires and whether the target has it      |
 | `library.py bundle ID --target T`                  | a bundle's members in apply order and what the target has   |
 | `library.py decide ID TARGET STATUS [--reason R]`  | record a decision                                           |
+| `library.py sync [--no-fetch]`                     | bring the shared library into the local copy (`--no-fetch`: the plugin's own copy only) |
 
 ## Status
 
 - Built 2026-11-23 and 2026-11-24. The scripts are tested against real harnesses and scratch data.
-- The library holds two starter practices: `plain-instruction-wording` and `no-contradictions-between-levels`.
-- No full run has happened yet. There is no `state.json`, so the first run reviews everything.
-- Not verified yet: an end-to-end run, and `${CLAUDE_SKILL_DIR}` substitution during a real run.
+- The first full run was on 2026-11-24 (see `log.md`). The library holds 21 practices and 2 bundles.
+- 2026-11-26: published to the dev catalog; library sync built and tested against scratch config folders and a
+  local git source (first copy, no change, local edit kept, shared update, new entry, unreachable source,
+  sync off).
+- Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy.

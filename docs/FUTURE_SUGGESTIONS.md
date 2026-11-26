@@ -1,6 +1,6 @@
 # Harness Sync: future suggestions
 
-As of 2026-11-24. Ideas and open decisions kept out of the current skill, whose scope stays "improve the user's
+As of 2026-11-25. Ideas and open decisions kept out of the current skill, whose scope stays "improve the user's
 existing harnesses as they are" (see [CURRENT_SKILL.md](CURRENT_SKILL.md)). Nothing here is planned until it is
 decided.
 
@@ -9,13 +9,14 @@ decided.
 | 1  | Ask users about their biggest pain with Claude Code setups  | not now: outside the scope                     |
 | 2  | Deeper use of Claude Code's built-in check commands         | idea                                           |
 | 3  | Review the community `harness-doctor` skill                 | idea                                           |
-| 4  | Where the shared library lives                              | decided: in the plugin's repo; prepared locally 2026-11-24 |
-| 5  | Package both skills as a plugin in the team marketplace     | prepared locally 2026-11-24; publishing later  |
+| 4  | Where the shared library lives                              | decided: in the plugin's repo; flow in item 11 |
+| 5  | Package both skills as a plugin in the team marketplace     | in the dev catalog 2026-11-26; stable later    |
 | 6  | Keep the plugin current with new Claude Code releases       | decided: one scheduled cloud run, later        |
 | 7  | Starter bundles for projects without a harness              | dropped 2026-11-24                             |
-| 8  | How library additions are contributed and reviewed          | open                                           |
+| 8  | How library additions are contributed and reviewed          | decided 2026-11-25: automatic (item 11)        |
 | 9  | Bundles, or linked practices only                           | open                                           |
-| 10 | Confirm before adjusting, then update the plugin repo       | confirm part built 2026-11-24; repo update needs items 4 and 5 |
+| 10 | Confirm before adjusting, then update the plugin repo       | confirm part built 2026-11-24; repo update decided in item 11 |
+| 11 | Library flow, branch rules and releases                     | decided 2026-11-25; download built 2026-11-26  |
 
 ## 1. Ask users about their biggest pain
 
@@ -97,6 +98,10 @@ Open: how an installed user reads and writes the library. An installed plugin is
 harness-sync writes library entries (steps 6 and 10). Either each user points `library_dir` at their own clone of
 the plugin repository, or new entries reach the shared copy through pull requests (item 8).
 
+Decided on 2026-11-25 (item 11): every run downloads the library from the repository's `main` and pushes its
+additions to a `library/*` branch, which a pipeline merges automatically. The copy inside the installed plugin is
+only a fallback.
+
 ## 5. Plugin in the team marketplace
 
 Prepared on 2026-11-24 in a local git repository, in the layout the team's plugins already use: each plugin in its
@@ -105,8 +110,13 @@ own `plugin.<name>` repository, listed by git URL in the marketplace repository'
 `.claude/CLAUDE.md` for working on the repository. Until it is published, the personal skills in `~/.claude/skills`
 are directory junctions to `skills/` there.
 
-To publish: create the `plugin.harness-sync` repository and push, add its entry to `marketplace.json`, install the
-plugin, then remove the two junctions so the skills don't load twice. `${CLAUDE_SKILL_DIR}` then points at the
+Published to the dev channel on 2026-11-26: the local repository was pushed to `main` and `develop`, and the dev
+catalog (`marketplace.team-dev`, `team-marketplace-dev`) lists it as a `url` source at `ref: develop`. Its README
+explains the install. Colleagues get a local library copy that every run syncs from `main` (item 11). The
+maintainer's machine keeps the junctions and doesn't install the plugin.
+
+For the stable catalog later: add its entry to `marketplace.json` in `marketplace.team` as a `url` source at
+`ref: main`, like the other plugins, then release by raising `version` on `main`. `${CLAUDE_SKILL_DIR}` then points at the
 plugin copy, the data stays in `~/.claude/harness-sync/`, and the commands become `/harness-sync:harness-sync`.
 Claude Code doesn't load a CLAUDE.md shipped in a plugin, and rules aren't a plugin component, so harness content
 stays in `~/.claude` and the projects.
@@ -119,7 +129,9 @@ change how they should work. It runs `/harness-library-refresh` and needs items 
 
 Not chosen: a local Windows Task Scheduler job on each user's machine.
 
-Open: whether the run opens a pull request or commits directly (see item 8).
+Open: whether the run opens a pull request or commits directly (see item 8). Decided on 2026-11-25 for its library
+changes (item 11): a `library/*` branch that the pipeline merges, as for a user's run. Still open for its skill
+changes, which need a release.
 
 ## 7. Starter bundles for projects without a harness (dropped)
 
@@ -134,6 +146,9 @@ and how should additions be reviewed: pull requests, one owner, something else?"
 
 Open until the library is in the marketplace repo (item 4). With item 10, additions arrive automatically from
 every user's runs, so the review step is what decides what reaches everyone.
+
+Decided on 2026-11-25 (item 11): no review step. Every run's additions merge automatically once the pipeline's
+checks pass (`library.py check` and a scan for client and person names).
 
 ## 9. Bundles, or linked practices only
 
@@ -156,5 +171,7 @@ a run works" in [CURRENT_SKILL.md](CURRENT_SKILL.md)):
   make several suggestions or changes in one session, so the repo is updated once, when the user has finished,
   not after each change. A harness-sync run that ends with its final report updates the plugin repo the same way.
 
-Open: how "finished" is recognised (the user says so, or the session ends), and whether an update is a commit or
-a pull request (item 8).
+Open: how "finished" is recognised (the user says so, or the session ends).
+
+Decided on 2026-11-25 (item 11): the update is a push of the run's library changes to a `library/<user>-<date>`
+branch, which a pipeline checks and merges automatically. No commit to `main` and no pull request.

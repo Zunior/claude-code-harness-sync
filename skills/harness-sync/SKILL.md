@@ -16,13 +16,14 @@ Bash and PowerShell tools:
 
 - `changelog.py`: Claude Code changelog lines since the last run.
 - `inventory.py`: read-only inventory of the user level, Claude Desktop and every project.
-- `library.py`: list, check, index the library; record and show decisions.
+- `library.py`: list, check, index the library; sync it from the shared copy; record and show decisions.
 - `LIBRARY.md`: library entry format, sharing rules, decisions. **Read it before writing any entry.**
 
 Data in `~/.claude/harness-sync/`: `config.json` (projects, excludes, `library_dir`, private terms),
 `state.json` (last run, changelog version, fingerprint snapshot of the harness files), `decisions.jsonl` (the
 user's choices per practice and target), `log.md` (run history), `reports/` (run reports, only when no
-artifact could be published), and by default `library/`. Only the library is ever meant to be shared.
+artifact could be published), `library-sync.json` and `library-upstream/` (the last library sync), and by default
+`library/`. Only the library is ever meant to be shared.
 
 ## Ground rules
 
@@ -126,9 +127,15 @@ out one Sonnet low-effort agent per project returning verbatim excerpts with `fi
 ## 4. The library
 
 ```bash
+python "${CLAUDE_SKILL_DIR}/library.py" sync
 python "${CLAUDE_SKILL_DIR}/library.py" list
 python "${CLAUDE_SKILL_DIR}/library.py" matrix              # add --revised in review mode
 ```
+
+`sync` comes first: it brings the shared library's new and changed practices into the local library folder and
+keeps the user's own edits (its output names them). It is off when `config.json` has `library_sync: false`, for
+a library folder that is itself a clone of the shared repository. When it says the shared copy couldn't be
+fetched, go on with the copy it used and say so in the report.
 
 Read `INDEX.md` in the library folder (bundles first, then practices) and the entries relevant to this run. For
 a bundle that fits a target, `python "${CLAUDE_SKILL_DIR}/library.py" bundle <id> --target <target>` shows what
@@ -249,7 +256,7 @@ the change), every **memory deletion**, and **Desktop** rows (the user applies t
 The table goes into the run's report, a Claude artifact; don't print it in the chat.
 
 - **Content:** a first line saying that no harness file has changed yet; the table; the library changes already
-  made in step 6; candidates decided Skip, and why; the docs version checked.
+  made in step 6; candidates decided Skip, and why; the docs version checked; the library sync line from step 4.
 - **Publishing:** follow the Artifact tool's own rules for a new page (it names the design skill or quickstart to
   load first). Write the page to the session's scratchpad and publish it as a new artifact, one per run, titled
   "Harness sync report YYYY-MM-DD", with a one-sentence description. Step 12 republishes the same file, so the
@@ -356,8 +363,8 @@ the chat.
 - **Plugin:** both skills are developed in a plugin repository (`skills/harness-sync`,
   `skills/harness-library-refresh`, the library in `library/`). Until the plugin is installed they can be linked
   into `~/.claude/skills`; don't keep both, or the skills load twice. Installed as a plugin, `${CLAUDE_SKILL_DIR}`
-  points at the plugin copy, the data stays in `~/.claude/harness-sync/`, and the commands become
-  `/<plugin>:harness-sync`. Claude Code doesn't load a CLAUDE.md shipped in a plugin and rules aren't a plugin
+  points at the plugin copy, the data stays in `~/.claude/harness-sync/`, the library is the local copy that
+  `library.py sync` keeps up to date (step 4), and the commands become `/<plugin>:harness-sync`. Claude Code doesn't load a CLAUDE.md shipped in a plugin and rules aren't a plugin
   component, so harness content stays in `~/.claude` and the projects.
 - `~/.claude.json` is internal to Claude Code: read its `projects` keys, never write the file.
 - Project folders under `~/.claude/projects/` are the project path with every non-alphanumeric character

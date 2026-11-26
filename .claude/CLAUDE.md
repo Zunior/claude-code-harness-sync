@@ -1,12 +1,23 @@
 # Harness Sync plugin: working on this repository
 
-This repository is the harness-sync plugin in preparation: the two skills, the shareable practice library and their
-docs. It will become its own repository in the team plugin marketplace later.
+This repository is the harness-sync plugin: the two skills, the shareable practice library and their docs. Its
+remote is `plugin.harness-sync` in the `<project>` Azure DevOps project, and the dev catalog
+`team-marketplace-dev` (repository `marketplace.team-dev`) lists it at `develop`.
 
 ## This copy is live
 - `~/.claude/skills/harness-sync` and `~/.claude/skills/harness-library-refresh` are directory junctions to
-  `skills/` here, so an edit here changes the skills in every session at once.
-- `library_dir` in `~/.claude/harness-sync/config.json` points to `library/` here.
+  `skills/` here, so an edit here changes the skills in every session at once. Don't also install the plugin on
+  this machine, or the skills load twice.
+- `library_dir` in `~/.claude/harness-sync/config.json` points to `library/` here, and `library_sync` is `false`
+  there, so `library.py sync` never writes into this working copy.
+
+## Branches and releases
+- Work on `develop`: the dev catalog installs the plugin from it.
+- Every user's `library.py sync` reads the shared library from `library/` on `main`
+  (`skills/harness-sync/library-source.json`): a library change reaches users once it is on `main`.
+- Never raise `version` in `.claude-plugin/plugin.json`: the user releases.
+- When the plugin's name, description or author changes, change its entry in `marketplace.team-dev` too, and run
+  `claude plugin validate . --strict` in both repositories.
 - Personal data stays in `~/.claude/harness-sync/` and never comes into this repository: `config.json`,
   `state.json`, `decisions.jsonl`, `log.md`, `reports/`.
 

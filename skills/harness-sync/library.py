@@ -15,15 +15,20 @@ Usage:
   python library.py decide ID TARGET STATUS [--reason TEXT]
       TARGET: "user" (user level), "desktop" (Claude Desktop config) or a project path
       STATUS: applied | declined | not-applicable | proposed
+  python library.py sync [--no-fetch]             # bring the shared library's new and changed entries into
+                                                  # the local copy; local edits are kept
 
 Overrides for testing: --library DIR, --decisions FILE.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -36,6 +41,14 @@ _CFG_ENV = os.environ.get("CLAUDE_CONFIG_DIR")
 CONFIG_DIR = Path(_CFG_ENV) if _CFG_ENV else HOME / ".claude"
 DATA_DIR = CONFIG_DIR / "harness-sync"
 CONFIG_FILE = DATA_DIR / "config.json"
+
+# Library sync: the shared copy is the plugin repository's library/ on one branch (library-source.json next to
+# this script, or library_source in config.json); the installed plugin's own copy is the fallback.
+SCRIPT_DIR = Path(__file__).resolve().parent
+SOURCE_FILE = SCRIPT_DIR / "library-source.json"
+BUNDLED_LIBRARY = SCRIPT_DIR.parent.parent / "library"
+SYNC_STATE = DATA_DIR / "library-sync.json"
+UPSTREAM_DIR = DATA_DIR / "library-upstream"
 
 REQUIRED = ["id", "title", "category", "level", "mechanism", "applies-when", "sources",
             "verified-against", "verified-on", "updated", "status"]
@@ -533,6 +546,132 @@ def cmd_matrix(lib: Path, dec: Path, target: str | None, revised_only: bool) -> 
     return 0
 
 
+def git(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    """Run git without ever prompting: a missing or expired login fails fast instead of hanging."""
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    return subprocess.run(["git", *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
+
+
+def fetch_upstream(src: dict) -> tuple[Path | None, str]:
+    """Shallow clone or update of the shared repository; returns (its library folder, label) or (None, why)."""
+    url, branch, sub = src.get("url"), src.get("branch") or "main", src.get("path") or "library"
+    if not url:
+        return None, "no shared library source is configured"
+    try:
+        if (UPSTREAM_DIR / ".git").is_dir():
+            git("remote", "set-url", "origin", url, cwd=UPSTREAM_DIR)
+            r = git("fetch", "-q", "--depth", "1", "origin", branch, cwd=UPSTREAM_DIR)
+            if r.returncode == 0:
+                r = git("reset", "-q", "--hard", "FETCH_HEAD", cwd=UPSTREAM_DIR)
+        else:
+            if UPSTREAM_DIR.exists():
+                shutil.rmtree(UPSTREAM_DIR)
+            UPSTREAM_DIR.parent.mkdir(parents=True, exist_ok=True)
+            r = git("clone", "-q", "--depth", "1", "--single-branch", "--branch", branch, url, str(UPSTREAM_DIR))
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, f"git failed ({type(e).__name__})"
+    if r.returncode != 0:
+        lines = [ln.strip() for ln in (r.stderr or r.stdout or "").splitlines() if ln.strip()]
+        line = next((ln for ln in lines if ln.lower().startswith("fatal:")), lines[0] if lines else "")
+        return None, "git failed: " + (line[:200] or f"exit code {r.returncode}")
+    head = git("rev-parse", "--short", "HEAD", cwd=UPSTREAM_DIR).stdout.strip()
+    folder = UPSTREAM_DIR / sub
+    if not folder.is_dir():
+        return None, f"branch {branch} has no {sub}/ folder"
+    return folder, f"{url} ({branch} @ {head})"
+
+
+def library_files(folder: Path) -> dict[str, bytes]:
+    """Every entry and bundle file under a library folder, LF-normalised, keyed by its relative path."""
+    out: dict[str, bytes] = {}
+    if folder.is_dir():
+        for p in sorted(folder.rglob("*.md")):
+            rel = p.relative_to(folder).as_posix()
+            if rel.upper() != "INDEX.MD":
+                out[rel] = p.read_bytes().replace(b"\r\n", b"\n")
+    return out
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def cmd_sync(lib: Path, cfg: dict, no_fetch: bool) -> int:
+    """Bring the shared library's new and changed files into the local library folder.
+
+    A file the user changed since the last sync is kept as it is (deleting it takes the shared version next
+    time); files only the local copy has are kept; nothing is ever deleted. Writes library-sync.json with the
+    hash of each file as last synced, which is how a local edit is told apart from an older shared version.
+    """
+    if cfg.get("library_sync") is False:
+        print(f"Library sync is off (library_sync: false in {CONFIG_FILE}); using {lib} as it is.")
+        return 0
+    src: dict = {}
+    try:
+        src = json.loads(SOURCE_FILE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        pass
+    src.update(cfg.get("library_source") or {})
+    source, label, problem = None, "", ""
+    if not no_fetch:
+        source, label = fetch_upstream(src)
+        if source is None:
+            problem, label = label, ""
+    if source is None and BUNDLED_LIBRARY.is_dir():
+        source, label = BUNDLED_LIBRARY, "the copy inside the installed plugin"
+    if source is None:
+        print(f"Library not synced ({problem or 'no source found'}); using {lib} as it is.")
+        return 0
+    if lib.exists() and source.resolve() == lib.resolve():
+        print(f"Library {lib} is the shared copy itself; nothing to sync.")
+        return 0
+
+    try:
+        state = json.loads(SYNC_STATE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        state = {}
+    synced: dict[str, str] = dict(state.get("files") or {})
+    shared, local = library_files(source), library_files(lib)
+    # The plugin's own copy can be older than what an earlier sync fetched: from it, only add missing files.
+    add_only = source == BUNDLED_LIBRARY
+    added, updated, kept, gone = [], [], [], []
+    for rel, data in shared.items():
+        cur = local.get(rel)
+        if cur == data:
+            synced[rel] = digest(data)
+        elif cur is None or (not add_only and synced.get(rel) == digest(cur)):
+            dest = lib / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+            (added if cur is None else updated).append(rel)
+            synced[rel] = digest(data)
+        elif not add_only:
+            kept.append(rel)
+    for rel, cur in local.items():
+        if not add_only and rel not in shared and synced.get(rel) == digest(cur):
+            gone.append(rel)
+    only_local = [r for r in local if r not in shared and r not in gone]
+
+    if added or updated or not (lib / "INDEX.md").exists():
+        cmd_index(lib)
+    SYNC_STATE.parent.mkdir(parents=True, exist_ok=True)
+    SYNC_STATE.write_text(json.dumps({"source": label, "synced-on": date.today().isoformat(), "files": synced},
+                                     indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+
+    print(f"Library synced from {label} into {lib}: {len(added)} added, {len(updated)} updated, "
+          f"{len(kept)} kept with local edits, {len(only_local)} only in the local copy.")
+    if problem:
+        print(f"  The shared copy couldn't be fetched ({problem}), so the plugin's own copy was used. "
+              f"To sign in once: git ls-remote {src.get('url')}")
+    for rel in (added if len(added) <= 10 else []) + updated:
+        print(f"  {'added' if rel in added else 'updated'}: {rel}")
+    for rel in kept:
+        print(f"  kept your edits: {rel} (delete the file to take the shared version at the next sync)")
+    for rel in gone:
+        print(f"  no longer in the shared copy, kept here: {rel}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--library", help="library folder (default: config library_dir or ~/.claude/harness-sync/library)")
@@ -556,6 +695,8 @@ def main() -> int:
     p_d.add_argument("target")
     p_d.add_argument("status")
     p_d.add_argument("--reason", default="")
+    p_s = sub.add_parser("sync")
+    p_s.add_argument("--no-fetch", action="store_true", help="use the installed plugin's copy, don't run git")
     args = ap.parse_args()
 
     cfg = load_config()
@@ -573,6 +714,8 @@ def main() -> int:
         return cmd_deps(lib, dec, args.id, args.target)
     if args.cmd == "bundle":
         return cmd_bundle(lib, dec, args.id, args.target)
+    if args.cmd == "sync":
+        return cmd_sync(lib, cfg, args.no_fetch)
     return cmd_decide(lib, dec, args.id, args.target, args.status, args.reason)
 
 

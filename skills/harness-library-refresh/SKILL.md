@@ -17,12 +17,13 @@ Shared files live in the `harness-sync` skill folder, `${CLAUDE_SKILL_DIR}/../ha
 - `changelog.py`: changelog lines since a version.
 
 The library folder is `library_dir` in `~/.claude/harness-sync/config.json` (default
-`~/.claude/harness-sync/library/`).
+`~/.claude/harness-sync/library/`). Step 1 starts with `library.py sync`, which brings the shared library's newest
+entries into it (off with `library_sync: false`, for a library folder that is a clone of the shared repository).
 
 ## Rules
 
-- **Write only inside the library folder**, plus appending to `~/.claude/harness-sync/log.md` and publishing the
-  report (step 4). Never touch a harness, `decisions.jsonl`, `state.json`, `config.json` or `~/.claude.json`.
+- **Write only inside the library folder**, plus appending to `~/.claude/harness-sync/log.md`, the sync record
+  `library.py sync` keeps next to it, and publishing the report (step 4). Never touch a harness, `decisions.jsonl`, `state.json`, `config.json` or `~/.claude.json`.
   Don't run `changelog.py --mark`: that state belongs to `harness-sync`.
 - **No questions mid-run.** Everything that needs the user goes into the final report, so the skill also works
   unattended.
@@ -34,6 +35,7 @@ The library folder is `library_dir` in `~/.claude/harness-sync/config.json` (def
 ## 1. Scope
 
 ```bash
+python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" sync
 python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" list
 ```
 
