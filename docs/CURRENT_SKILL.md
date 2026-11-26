@@ -2,8 +2,9 @@
 
 As of 2026-11-26 (Claude Code 2.1.330 installed; docs and changelog checked up to 2.1.331).
 
-Harness Sync is a pair of Claude Code skills, published as the `harness-sync` plugin in the team's dev catalog
-(`team-marketplace-dev`), that improve a user's **existing harnesses as they are**:
+Harness Sync is a pair of Claude Code skills, published as the `harness` plugin in the team's dev catalog
+(`team-marketplace-dev`; commands `/harness:harness-sync` and `/harness:harness-library-refresh`; named
+`harness-sync` until 2026-11-26), that improve a user's **existing harnesses as they are**:
 the user level (`~/.claude`), the Claude Desktop config, and every project's harness. It checks them against
 the current official docs and a library of good practices, publishes a report of proposed changes per target,
 and applies only what the user confirms after checking it. Ideas outside this scope are in
@@ -52,6 +53,7 @@ writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 | `skills/harness-sync/changelog.py`                 | harness-related changelog lines since the last run             | yes           |
 | `skills/harness-sync/library.py`                   | library lint, index, sync, decisions, dependencies, bundles    | yes           |
 | `skills/harness-sync/library-source.json`          | where the shared library is: repository URL, branch, folder    | yes           |
+| `skills/harness-sync/security.py`                  | read-only security check of every harness; never prints values | yes           |
 | `skills/harness-library-refresh/SKILL.md`          | the refresh procedure                                          | yes           |
 | `library/`                                         | practices, `bundles/`, generated `INDEX.md`                    | yes           |
 | `.claude-plugin/plugin.json`, `README.md`          | plugin manifest and overview                                   | yes           |
@@ -84,19 +86,24 @@ Steps (numbered as in `SKILL.md`):
    local copy, keeping the user's own edits. Then `library.py list` and `matrix` show which practices are open for
    which target, and which bundles fit.
 4. **Recommendations (step 5):** candidates from the suggestion, open practices, bundles and docs changes; a sweep
-   (lift, push down, duplicates, stale references, conflicts between levels, drift between mirrored copies);
-   harvest of good practices from the user's own harnesses; the impact check for every global candidate; one
-   decision per candidate.
+   (lift, push down, duplicates, stale references, conflicts between levels, drift between mirrored copies); the
+   **security check** (below); harvest of good practices from the user's own harnesses; the impact check for every
+   global candidate; one decision per candidate.
 5. **Library update (step 6):** new and updated entries, `requires` links and bundles, written without asking.
    `library.py check` must report 0 problems.
-6. **Proposal report (step 7):** one table grouped by target (user level, Desktop, each project). Missing
-   prerequisites become earlier rows; bundle rows sit together; shared repos, memory deletions and Desktop rows
-   are marked; each user-level row says how many projects it affects. The table is published as a private Claude
-   artifact, one per run ("Harness sync report YYYY-MM-DD"), whose first line says no harness file has changed
-   yet. The chat gets only the link, and the skill waits for the user's answer: rows to apply, changes to a row,
-   or changes of the user's own. Without the Artifact tool, the report goes to
-   `~/.claude/harness-sync/reports/YYYY-MM-DD.md` instead.
-7. **Confirm (step 8):** the skill sums up what will happen and which outside folders the edits touch, asks "Is
+6. **Proposal report (step 7),** written for readers who aren't developers (changed 2026-11-26): a plain summary
+   first (nothing has changed yet, how many changes, the worst security finding, what needs the user's hands);
+   then a **Security** section, worst first, with coloured severity labels; then the changes grouped by place in
+   words the user knows ("All your projects", "Claude Desktop", "Project: <folder>"). Each row has a plain title,
+   why it helps, what the user has to do, and badges (shared with your team, removes something, manual); files,
+   exact text, library ids, evidence and risk names sit in a collapsed Details section. No jargon in the visible
+   text; unavoidable terms link to a short glossary at the end. Missing prerequisites become earlier rows; bundle
+   rows sit together; each row for all projects says how many projects it affects. It is published as a private
+   Claude artifact, one per run ("Harness sync report YYYY-MM-DD"). The chat gets the link and one plain request:
+   which numbers to apply, "explain <n>", changes to a row, or changes of the user's own. Without the Artifact
+   tool, the same report goes to `~/.claude/harness-sync/reports/YYYY-MM-DD.md` instead.
+7. **Confirm (step 8):** "explain <n>" gets a plain answer in the chat first. The skill sums up what will happen
+   and which outside folders the edits touch, asks "Is
    there anything you want adjusted before I start?" until the answer is no, then asks "Are you sure you want to
    start the adjustments?". On no, no harness file changes, and the next run finds the same changes again.
 8. **Apply (step 9):** only the confirmed changes, in dependency order. Line endings are kept; each rule ends up
@@ -107,9 +114,90 @@ Steps (numbered as in `SKILL.md`):
    left out need nothing: step 6 already wrote them.
 10. **Record (step 11):** a decision per proposed row, a `log.md` entry with the report link,
     `changelog.py --mark` and `inventory.py --record`. After a no, only the log entry.
-11. **Final report (step 12):** the same artifact is updated with the outcome: what changed where, what was
-    declined and why, the user's own changes, library changes, repos with uncommitted changes, and what the user
-    must do next (Desktop edits, restarts). The chat gets the link, the counts and the next action.
+11. **Final report (step 12):** the same artifact is updated with the outcome, in the same plain style: a summary
+    of what changed where, a checklist "What you need to do now" (Desktop edits, replacing a secret, restarts,
+    commits in shared repos), the security section with what was fixed and what still needs the user, then every
+    row marked Applied or Not applied with its details collapsed, the user's own changes and library changes. The
+    chat gets the link, the counts and the next action.
+
+## Security check
+
+Built 2026-11-26. Every run of `/harness-sync` runs `security.py` over the user level, Claude Desktop and every
+project, whatever the mode; in suggestion mode only Critical and High findings become rows.
+
+- **What the script finds:** secrets written in harness files and configs: 43 known formats. Among them:
+  - **Azure and Microsoft:** storage and Service Bus keys, SAS signatures, Entra client secrets, Azure DevOps
+    tokens (also inside a git address), Teams webhook addresses, NuGet `ClearTextPassword`.
+  - **Google Cloud:** service-account key files (also base64-encoded), OAuth access and refresh tokens.
+  - **Build and registries:** Maven `settings.xml` and other XML passwords (WildFly datasources, SOAP
+    WS-Security), WildFly `clear-text` credentials, `.npmrc` tokens, Docker `config.json` logins,
+    `docker`/`az`/`helm login -p`, JFrog keys and reference tokens.
+  - **Databases:** passwords in connection URLs, SQL Server, ADO.NET and ODBC connection strings, Oracle connect
+    strings (`user/password@`) and JDBC `password=` parameters.
+  - **Other:** Basic and Bearer `Authorization` headers; GitHub, GitLab, Atlassian, Slack, AWS (key ID and
+    secret), Stripe, npm, PyPI, Hugging Face and SendGrid formats; private keys including PGP key blocks.
+
+  Beyond known formats, it also finds: values assigned to secret-like names, also when the name is part of a
+  longer one such as `DB_PASSWORD` or `artifactoryPassword`; credential files found by name (keystores, `.pfx`,
+  `.ppk`, `id_rsa`, `.netrc`), never read; and literal values under secret-like keys in `env`, MCP `env`,
+  `headers`, arguments and URLs. In skill folders it reads text files by extension and also `.env`, `.npmrc`,
+  `Dockerfile` and other files without one; in hook folders it reads every file.
+- **Permissions, MCP, hooks and instructions:** `bypassPermissions` and the switched-off bypass warning; allow
+  rules for any shell command, a script interpreter with any arguments, network commands to outside hosts,
+  destructive commands, writes anywhere, or any web page; `additionalDirectories` reaching a whole drive or the
+  home folder; `enableAllProjectMcpServers`;
+  unpinned `npx`/`uvx` MCP servers and plain-HTTP servers; hooks that download and run code, evaluate text, fetch
+  outside text at session or prompt start, or run scripts from temp folders; subagents with
+  `permissionMode: bypassPermissions`; skills whose `allowed-tools` allow any shell command; instructions and
+  memories that tell Claude to act on outside content or start without permission prompts; marketplaces not from
+  Anthropic (one information line). An allow rule that a deny rule cancels is not counted.
+- **Rule of Two (combination):** per project, the script adds up what Claude may do without asking, from the user
+  level and the project together: read text others write (any web page, web search, network commands, `gh`/`az`
+  CLIs, hooks that fetch at session start, MCP tools that read tickets, mail, wikis or pages), reach private data
+  (secrets in the project's own files and memory, folder access to a whole drive or the home folder, MCP tools on
+  databases, trackers, mail or drives), and send data out or change things (network commands, any web page,
+  `git push` with a wildcard, MCP tools that create, edit, send or navigate). All three together is one finding:
+  High when each part is certain, Medium when a part is a guess (an MCP tool judged by its name, a shell rule the
+  sandbox may block, a user-level secret Claude may never read). It is reported once at the user level when that
+  level alone has all three. Rules that allow any command, and bypass mode, are reported on their own and left out.
+  Based on Meta's Agents Rule of Two and Simon Willison's "lethal trifecta".
+- **Where it looks:** CLAUDE.md files, rules, agents, commands, skills (instructions, frontmatter and supporting
+  scripts), hooks, settings, `.mcp.json`, project memory, the `mcpServers` sections of `~/.claude.json` (nothing
+  else in that file), and Claude Desktop's config. Not: project code, skills synced from claude.ai, the plugin's own
+  skills, or skills inside installed plugins.
+- **Severity:** a known-format secret in a file tracked in a git repository with a remote is Critical (treat it as
+  exposed); a possible secret is at most High until confirmed. Each finding carries a plain reason, a fix, the
+  risk names from the OWASP Top 10 for LLM Applications, the OWASP Top 10 for Agentic Applications 2026
+  (ASI01-ASI10) and, for MCP findings, the OWASP MCP Top 10 (2025 edition, still a beta: MCP01-MCP10), and its CWE
+  weakness type (for example CWE-798 Use of Hard-coded Credentials). The report shows risk names and CWE only in
+  each row's collapsed details.
+- **Never a value:** the script names keys and kinds of secrets only, masks anything secret-looking in the rules
+  and commands it quotes, and Claude never prints, moves or stores a secret value: the fix takes the value out of
+  the file and the user puts it in their environment or credential store, and rotates it when it was shared.
+- **Claude's part:** confirm each finding by reading the line, drop false positives (noted in the report), check
+  the uncertain parts of a Rule of Two finding against the tools the MCP servers really have, and look for what a
+  script can't judge (prompt-injection wording, untrusted MCP servers or plugins, tool descriptions that carry
+  hidden instructions (MCP03 Tool Poisoning), scripts that send data out).
+- **Tested** on two scratch harnesses with planted problems: 29 findings, all expected, and 40 findings covering:
+  - 6 Azure and Microsoft secret formats plus npm;
+  - the 7 lines of the five fixed gaps;
+  - 17 lines and 2 credential files of the survey formats, in real file kinds (`settings.xml`, `standalone.xml`,
+    `nuget.config`, `.npmrc`, Docker `config.json`, a service-account key, `Dockerfile`, a deploy script);
+  - five Rule of Two cases (all three certain; all three through one MCP server; two of three; a way out
+    cancelled by a deny rule; inside the sandbox).
+
+  Look-alike lines stayed quiet: placeholders, `$(gcloud auth print-access-token)`, `--password-stdin`,
+  `sqlplus / as sysdba`, an organisation name in a git address, and `id_rsa.pub`. None of the 39 fake secret
+  values was printed.
+- **First real run** (review mode on the maintainer's machine, 2026-11-26): 10 projects, 15 findings in about 10
+  seconds; the report turned them into 6 security rows after Claude's check.
+  - The Rule of Two finding was confirmed against the connected tools and raised to High: Jira and Azure DevOps
+    items read, Jira edited and the browser driven without asking.
+  - Two false positives were dropped: secret names in a `gcloud` command and in a hook test.
+  - A third, placeholders in a string with `\n` escapes, was fixed in the script during the run.
+- **Patterns and sources** in detail, the 43 secret formats recognised today
+  and 40 to add later:
+  [SECURITY_PATTERNS.md](SECURITY_PATTERNS.md).
 
 ## Change tracking
 
@@ -217,6 +305,7 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 | `library.py bundle ID --target T`                  | a bundle's members in apply order and what the target has   |
 | `library.py decide ID TARGET STATUS [--reason R]`  | record a decision                                           |
 | `library.py sync [--no-fetch]`                     | bring the shared library into the local copy (`--no-fetch`: the plugin's own copy only) |
+| `security.py [--project P] [--json]`               | security check of every harness (or one project), worst first |
 
 ## Status
 
@@ -225,4 +314,6 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 - 2026-11-26: published to the dev catalog; library sync built and tested against scratch config folders and a
   local git source (first copy, no change, local edit kept, shared update, new entry, unreachable source,
   sync off).
-- Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy.
+- 2026-11-26: plugin renamed `harness`; security check built; report rewritten for non-technical readers.
+- Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy, and a
+  full run with the new report layout.

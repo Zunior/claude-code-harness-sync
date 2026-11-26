@@ -1,0 +1,53 @@
+---
+id: rule-of-two-permissions
+title: Don't let Claude read untrusted text, reach private data and send data out, all without asking
+category: permissions
+level: either
+mechanism: permissions.allow rules across user, project and local settings (and the sandbox's network allow-list)
+applies-when: the allow rules of one level, or of the user level and a project together, approve tools of all three kinds - reading text others write, reaching private data, and sending data out or changing things
+sources:
+  - https://ai.meta.com/blog/practical-ai-agent-security/
+  - https://simonwillison.net/2025/Nov/2/new-prompt-injection-papers/
+  - https://code.claude.com/docs/en/permissions
+  - https://code.claude.com/docs/en/security
+  - https://code.claude.com/docs/en/sandboxing
+verified-against: 2.1.332
+verified-on: 2026-11-26
+updated: 2026-11-26
+status: current
+---
+
+## Practice
+In any project, let at most two of these three run without a prompt: reading text that other people write,
+reaching private data, and sending data out or changing things. Keep the third behind a prompt, usually the one
+that sends data out.
+
+## Why
+Prompt injection has no reliable fix. When all three are approved, one hidden instruction in a web page, ticket,
+e-mail or work item can make Claude read private data and pass it on, for example by opening a web address that
+carries the data or by writing it into a ticket, without anyone seeing a prompt. The combination is known as the
+"lethal trifecta"; Meta's Agents Rule of Two widens it to any change of state.
+
+## How
+- List what the allow rules approve for each project, the user level and the project together (allow lists from
+  all levels combine):
+  - reads text others write: web fetch for any site, web search, network commands with a wildcard, `gh` or `az`
+    with a wildcard, MCP tools that read tickets, mail, wikis, work items or web pages, hooks that fetch text at
+    session start;
+  - reaches private data: secrets readable in the harness files, folder access to the home folder or a whole
+    drive, MCP tools on databases, trackers, mail or drives;
+  - sends data out or changes things: web fetch for any site (an address can carry data), network commands with a
+    wildcard, `git push` with a wildcard, MCP tools that create, edit, send, navigate, click or fill forms.
+- When one project gets all three, remove the allow rules of one kind, usually the sending or changing ones (for
+  example `mcp__<browser-server>__browser_navigate`, `mcp__<tracker-server>__edit<item>`), so Claude asks first.
+  Read-only tools of the same server can stay approved.
+- Check every project that approves the removed rules in its own settings: a project's allow rule keeps the
+  combination alive there.
+- Where the sandbox is available, its network allow-list limits where shell commands can send data, whatever the
+  command looks like.
+
+## Pitfalls
+- Whole-tool `Bash` or `PowerShell` allow rules, or bypass mode, approve all three at once: fix those first.
+- `defaultMode: "dontAsk"` adds no safety here: calls the allow rules approve still run without a prompt.
+- Deny rules match commands as written; a missing allow rule (so a prompt) is the dependable control for MCP tools.
+- Judge an MCP tool by what it does (its description in a connected session), not only by its name.

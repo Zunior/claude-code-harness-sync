@@ -23,15 +23,15 @@ You need read access to the `<project>` Azure DevOps project, git, and Python 3 
 
    ```
    /plugin marketplace add https://dev.azure.com/<org>/<project>/_git/marketplace.team-dev
-   /plugin install harness-sync@team-marketplace-dev
+   /plugin install harness@team-marketplace-dev
    /reload-plugins
    ```
 
    The dev catalog can sit next to the stable one (`team-marketplace`); they have different names. Installing
-   `harness-sync` from it changes nothing else. For a plugin you already have from the stable catalog, read the
+   `harness` from it changes nothing else. For a plugin you already have from the stable catalog, read the
    dev catalog's README before you install its develop build, or both copies load.
 
-3. Run `/harness-sync:harness-sync`. The first run copies the shared practice library to
+3. Run `/harness:harness-sync`. The first run copies the shared practice library to
    `~/.claude/harness-sync/library/` and reviews everything.
 
 ## Updates
@@ -39,15 +39,17 @@ You need read access to the `<project>` Azure DevOps project, git, and Python 3 
 - **Library:** every run fetches the shared library from this repository's `main` with git and merges it into
   your local copy, keeping files you changed yourself. No plugin update is needed for it.
 - **Skills:** `claude plugin marketplace update team-marketplace-dev`, then
-  `claude plugin update harness-sync@team-marketplace-dev`. Claude Code keeps an installed build until `version` in
+  `claude plugin update harness@team-marketplace-dev`. Claude Code keeps an installed build until `version` in
   `.claude-plugin/plugin.json` changes; if an update doesn't arrive, uninstall and reinstall the plugin.
+- **Renamed on 2026-11-26** from `harness-sync` to `harness`. If you installed it under the old name, run
+  `/plugin install harness@team-marketplace-dev` once; your settings move to the new name by themselves.
 
 ## Skills
 
 | Skill                                    | Does                                                                        |
 |------------------------------------------|-----------------------------------------------------------------------------|
-| `/harness-sync:harness-sync`             | review, proposal report, confirmation, apply, record; grows the library      |
-| `/harness-sync:harness-library-refresh`  | re-verifies the library against new Claude Code releases; writes only the library |
+| `/harness:harness-sync`                  | review with a security check, a plain-language report, confirmation, apply, record; grows the library |
+| `/harness:harness-library-refresh`       | re-verifies the library against new Claude Code releases; writes only the library |
 
 ## Layout
 
@@ -56,7 +58,7 @@ You need read access to the `<project>` Azure DevOps project, git, and Python 3 
 | `.claude-plugin/`        | plugin manifest                                                            |
 | `skills/`                | the two skills, with their scripts (`inventory.py`, `changelog.py`, `library.py`) and `library-source.json` (where the shared library is) |
 | `library/`               | the shareable practice library: one file per practice, `bundles/`, generated `INDEX.md` |
-| `docs/`                  | how the skills work today, and ideas and open decisions for later          |
+| `docs/`                  | how the skills work today, the security check's patterns and sources, and ideas and open decisions for later |
 | `.claude/CLAUDE.md`      | instructions for working on this repository (not part of the plugin)      |
 
 Personal data never goes into this repository: each user's config, state, decisions, log, reports and library

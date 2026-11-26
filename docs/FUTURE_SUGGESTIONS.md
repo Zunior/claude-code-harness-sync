@@ -17,6 +17,8 @@ decided.
 | 9  | Bundles, or linked practices only                           | open                                           |
 | 10 | Confirm before adjusting, then update the plugin repo       | confirm part built 2026-11-24; repo update decided in item 11 |
 | 11 | Library flow, branch rules and releases                     | decided 2026-11-25; download built 2026-11-26  |
+| 12 | Security check of skills inside installed plugins           | idea                                           |
+| 13 | More secret formats and MCP checks                          | idea: list of 40 in SECURITY_PATTERNS.md       |
 
 ## 1. Ask users about their biggest pain
 
@@ -116,10 +118,12 @@ explains the install. Colleagues get a local library copy that every run syncs f
 maintainer's machine keeps the junctions and doesn't install the plugin.
 
 For the stable catalog later: add its entry to `marketplace.json` in `marketplace.team` as a `url` source at
-`ref: main`, like the other plugins, then release by raising `version` on `main`. `${CLAUDE_SKILL_DIR}` then points at the
-plugin copy, the data stays in `~/.claude/harness-sync/`, and the commands become `/harness-sync:harness-sync`.
-Claude Code doesn't load a CLAUDE.md shipped in a plugin, and rules aren't a plugin component, so harness content
-stays in `~/.claude` and the projects.
+`ref: main`, like the other plugins, then release by raising `version` on `main`.
+
+Installed as a plugin, `${CLAUDE_SKILL_DIR}` points at the plugin copy, the data stays in `~/.claude/harness-sync/`,
+and the commands become `/harness:harness-sync` (the plugin was renamed `harness` on 2026-11-26, so its main
+skill doesn't read `harness-sync:harness-sync`). Claude Code doesn't load a CLAUDE.md shipped in a plugin,
+and rules aren't a plugin component, so harness content stays in `~/.claude` and the projects.
 
 ## 6. Keeping the plugin current with new Claude Code releases
 
@@ -175,3 +179,29 @@ Open: how "finished" is recognised (the user says so, or the session ends).
 
 Decided on 2026-11-25 (item 11): the update is a push of the run's library changes to a `library/<user>-<date>`
 branch, which a pipeline checks and merges automatically. No commit to `main` and no pull request.
+
+## 12. Security check of skills inside installed plugins
+
+Raised on 2026-11-26. The security check (see [CURRENT_SKILL.md](CURRENT_SKILL.md)) covers personal and project
+skills but not the skills, hooks and MCP servers that installed plugins bring; it only lists marketplaces not
+from Anthropic. Plugins run code on the user's machine, so a bad or compromised plugin is a supply-chain risk
+(OWASP Supply Chain; ASI04 Agentic Supply Chain Vulnerabilities).
+
+Ideas: run the same checks over `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/` (hooks in
+`plugin.json`, `.mcp.json`, skills' `allowed-tools` and scripts), reported per plugin and separately from the
+user's own files, since the user can't edit a plugin, only remove or report it. Open: whether to skip plugins
+from marketplaces the user marks as trusted, and how to keep the noise down for large plugins.
+
+## 13. More secret formats and MCP checks
+
+Raised on 2026-11-26. [SECURITY_PATTERNS.md](SECURITY_PATTERNS.md) lists 40 secret formats and checks to add
+to `security.py`, for example SQL
+scripts that set passwords, Azure Pipelines variables and Kubernetes Secret manifests. Done the same day:
+- the five gaps found while writing it (names like `DB_PASSWORD=` in plain text files, connection URLs with an
+  empty user name, PGP key blocks, Slack app tokens, passwords in SQL Server connection strings);
+- 18 more formats: Google Cloud keys and tokens, Maven, WildFly, NuGet, npm, Docker, JFrog,
+  Oracle, JDBC, Authorization headers;
+- credential files found by name. It also lists the OWASP MCP Top 10 risks the
+check doesn't cover yet; MCP02
+(allow rules for every tool of a server) is the one a configuration file can show. Open: which to add first,
+and whether to take a whole rule set from an open-source scanner instead of adding formats one by one.
