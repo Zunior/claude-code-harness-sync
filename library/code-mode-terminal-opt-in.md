@@ -1,0 +1,55 @@
+---
+id: code-mode-terminal-opt-in
+title: Turn on Code Mode only where it runs, and try it before keeping it
+category: settings
+level: global
+mechanism: CLAUDE_CODE_EXPERIMENTAL_CODE_MODE in the env block of user settings, or in the shell for one session
+applies-when: the user works in interactive terminal sessions (not only the VS Code panel, Claude Desktop or cloud sessions), with the native build, a supported model, no API key helper and no LLM gateway
+sources:
+  - https://code.claude.com/docs/en/code-mode
+  - https://code.claude.com/docs/en/env-vars
+  - user suggestion (2026-11-27)
+verified-against: 2.1.332
+verified-on: 2026-11-27
+updated: 2026-11-27
+status: current
+related:
+  - guard-hooks-fail-closed
+  - rule-of-two-permissions
+---
+
+## Practice
+Code Mode is an experimental opt-in in which Claude writes JavaScript that calls its tools. Try it for one
+terminal session on a task with many related tool calls first; keep it on in user settings only when most work
+happens in interactive terminal sessions.
+
+## Why
+On tasks with many related tool calls (the same change across many files, searches that need filtering, commands
+run in parallel) one script replaces many separate steps. The docs make no claim about token savings, so a tip
+that sells it as a token saver goes beyond them: judge it on the work. Where Code Mode doesn't run, the setting
+does nothing.
+
+## How
+- One session, PowerShell: `$env:CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"; claude`. Bash:
+  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude`. The first session asks to turn it on and restarts.
+- Every new session: `"env": { "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1" }` in `~/.claude/settings.json`.
+  Project settings files ignore the variable (a cloned repository can't turn it on), so user settings, the shell
+  or a `--settings` file are the only places.
+- Off: remove it, or set `0` in any of those places; a `0` in one place wins over a `1` in another. An
+  organization keeps it off with `0` in managed settings.
+- A subagent with an explicit `tools` list needs `REPL` in that list to use Code Mode.
+- PreToolUse guard hooks that must refuse calls set `onFailure: block` (`guard-hooks-fail-closed`).
+
+## Pitfalls
+- Doesn't run in the VS Code panel, Claude Desktop, cloud sessions, background jobs or Remote Control. Check
+  where the user's sessions actually run before proposing it.
+- Requirements: the native build; a supported model (the docs list them); no API key helper; no gateway; not
+  with HIPAA or zero data retention. On Windows it needs Git for Windows, and scripts' shell commands run in Git
+  Bash.
+- A session started in Code Mode can be resumed only with Code Mode on: turning it off later strands those
+  sessions.
+- Only shell commands are sandboxed; the script and its file, web and MCP calls run outside the sandbox. In auto
+  mode the classifier reviews the script, not each call. Permission rules and PreToolUse hooks still apply to each
+  tool under its usual name; an `ask` rule on `REPL` shows each script for approval first.
+- Experimental: it may change or be removed in any release, and recent releases carry many Code Mode fixes.
+  Re-verify this entry whenever the changelog mentions Code Mode.
