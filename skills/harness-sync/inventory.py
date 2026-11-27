@@ -237,19 +237,24 @@ def load_json(path: Path):
 
 # ---------- settings ----------
 
-def hook_commands(settings: dict) -> list[tuple[str, str, str]]:
+def hook_entries(settings: dict) -> list[tuple[str, str, str, tuple[int, str, int]]]:
+    """(event, matcher, what it runs, where it sits under hooks.<event>: (group index, "hooks", hook index))."""
     out = []
     for event, groups in (settings.get("hooks") or {}).items():
-        for g in groups or []:
+        for gi, g in enumerate(groups or []):
             if not isinstance(g, dict):
                 continue
-            for h in g.get("hooks") or []:
+            for hi, h in enumerate(g.get("hooks") or []):
                 if isinstance(h, dict):
                     what = h.get("command") or h.get("url") or h.get("prompt") or h.get("type", "?")
                     if isinstance(h.get("args"), list):
                         what = " ".join([str(what), *map(str, h["args"])])
-                    out.append((event, g.get("matcher", "*") or "*", str(what)))
+                    out.append((event, g.get("matcher", "*") or "*", str(what), (gi, "hooks", hi)))
     return out
+
+
+def hook_commands(settings: dict) -> list[tuple[str, str, str]]:
+    return [(event, matcher, what) for event, matcher, what, _ in hook_entries(settings)]
 
 
 def settings_summary(d: dict) -> list[str]:

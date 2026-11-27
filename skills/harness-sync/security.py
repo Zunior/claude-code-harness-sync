@@ -24,7 +24,9 @@ import json
 import os
 import re
 import sys
+from bisect import bisect_left
 from datetime import datetime
+from json.decoder import scanstring
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -438,8 +440,85 @@ class Report:
         return self.shared_cache[key]
 
 
+_JSON_WS = re.compile(r"[ \t\r\n]*")
+_JSON_SCALAR = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|true|false|null")
+_JSON_LINES: dict[str, dict[tuple, int]] = {}
+
+
+def json_lines(path: Path) -> dict[tuple, int]:
+    """Line of every object key and array item in a strict JSON file, by its path:
+    ("permissions", "allow", 0) -> 4. Empty when the file can't be read or parsed."""
+    cache_key = str(path)
+    if cache_key in _JSON_LINES:
+        return _JSON_LINES[cache_key]
+    out: dict[tuple, int] = {}
+    try:
+        text = path.read_text(encoding="utf-8")
+        newlines = [i for i, ch in enumerate(text) if ch == "\n"]
+
+        def line(pos: int) -> int:
+            return bisect_left(newlines, pos) + 1
+
+        def ws(i: int) -> int:
+            return _JSON_WS.match(text, i).end()
+
+        def walk(i: int, at: tuple) -> int:
+            i = ws(i)
+            c = text[i]
+            if c == "{":
+                i = ws(i + 1)
+                if text[i] == "}":
+                    return i + 1
+                while True:
+                    i = ws(i)
+                    key_pos = i
+                    key, i = scanstring(text, i + 1)
+                    out[at + (key,)] = line(key_pos)  # a repeated key: the last one wins, as in json.loads
+                    i = walk(ws(i) + 1, at + (key,))  # + 1 skips the ':'
+                    i = ws(i)
+                    if text[i] == "}":
+                        return i + 1
+                    i += 1  # ','
+            if c == "[":
+                i = ws(i + 1)
+                if text[i] == "]":
+                    return i + 1
+                n = 0
+                while True:
+                    i = ws(i)
+                    out[at + (n,)] = line(i)
+                    i = ws(walk(i, at + (n,)))
+                    if text[i] == "]":
+                        return i + 1
+                    i, n = i + 1, n + 1
+            if c == '"':
+                return scanstring(text, i + 1)[1]
+            return _JSON_SCALAR.match(text, i).end()
+
+        walk(0, ())
+    except Exception:  # noqa: BLE001 - an unreadable file falls back to the text search in line_of
+        out = {}
+    _JSON_LINES[cache_key] = out
+    return out
+
+
+def json_line(path: Path, *keys) -> int | None:
+    """Line of the key or array item at this path in a JSON file, e.g. json_line(p, "permissions", "allow", 3)."""
+    return json_lines(path).get(tuple(keys))
+
+
+def allow_rule_line(path: Path, rule: str) -> int | None:
+    """Line of the first allow rule in a settings file that equals `rule` (both stripped)."""
+    d = inv.load_json(path)
+    perms = d.get("permissions") if isinstance(d, dict) and isinstance(d.get("permissions"), dict) else {}
+    rules = perms.get("allow") if isinstance(perms.get("allow"), list) else []
+    i = next((n for n, r in enumerate(rules) if isinstance(r, str) and r.strip() == rule), None)
+    return (json_line(path, "permissions", "allow", i) if i is not None else None) or line_of(path, rule[:40])
+
+
 def line_of(path: Path, needle: str) -> int | None:
-    """Line of the first occurrence of `needle`, as written or as JSON escapes it."""
+    """Line of the first occurrence of `needle`, as written or as JSON escapes it. For JSON files prefer
+    json_line, which finds the exact key or item; this text search is the fallback."""
     needles = [n for n in {needle, json.dumps(needle)[1:-1]} if n]
     try:
         for i, ln in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
@@ -523,21 +602,24 @@ def check_frontmatter(rep: Report, path: Path, level: str, kind: str) -> None:
                 rep.add("medium", "skill-any-shell", level, path, line_of(path, "allowed-tools"), f"allowed-tools: {t}")
 
 
-def check_mcp(rep: Report, servers, path: Path, level: str, where: str, base_sev: str) -> None:
+def check_mcp(rep: Report, servers, path: Path, level: str, where: str, base_sev: str,
+              keys: tuple = ("mcpServers",)) -> None:
+    """`keys` is where `servers` sits in the file, for line numbers: ("projects", <path>, "mcpServers") in
+    ~/.claude.json."""
     if not isinstance(servers, dict):
         return
     for name, s in servers.items():
         if not isinstance(s, dict):
             continue
         label = f"{where}MCP server '{name}'"
-        ln = line_of(path, f'"{name}"')
+        ln = json_line(path, *keys, name) or line_of(path, f'"{name}"')
         for field in ("env", "headers"):
             for k, v in (s.get(field) or {}).items() if isinstance(s.get(field), dict) else []:
                 auth_header = (field == "headers" and isinstance(v, str) and "${" not in v and len(v.strip()) >= 12
                                and k.lower() in ("authorization", "x-api-key", "api-key", "private-token"))
                 if is_literal_secret(k, v) or (isinstance(v, str) and known_secret(v)) or auth_header:
                     sev, note = secret_severity(rep, path, base_sev)
-                    rep.add(sev, "secret-in-config", level, path, line_of(path, f'"{k}"') or ln,
+                    rep.add(sev, "secret-in-config", level, path, json_line(path, *keys, name, field, k) or ln,
                             f"{label}: {field} '{k}' holds a literal value{note}")
         args = [str(a) for a in s.get("args") or []] if isinstance(s.get("args"), list) else []
         joined = " ".join(args)
@@ -573,13 +655,15 @@ def check_mcp(rep: Report, servers, path: Path, level: str, where: str, base_sev
 def check_settings(rep: Report, d: dict, path: Path, level: str, user_level: bool) -> None:
     perms = d.get("permissions") if isinstance(d.get("permissions"), dict) else {}
     if perms.get("defaultMode") == "bypassPermissions":
-        rep.add("high", "bypass-mode", level, path, line_of(path, "defaultMode"), "permissions.defaultMode = "
-                "bypassPermissions")
+        rep.add("high", "bypass-mode", level, path,
+                json_line(path, "permissions", "defaultMode") or line_of(path, "defaultMode"),
+                "permissions.defaultMode = bypassPermissions")
     if d.get("skipDangerousModePermissionPrompt") is True:
-        rep.add("medium", "skip-bypass-prompt", level, path, line_of(path, "skipDangerousModePermissionPrompt"),
-                "skipDangerousModePermissionPrompt = true")
+        rep.add("medium", "skip-bypass-prompt", level, path, json_line(path, "skipDangerousModePermissionPrompt")
+                or line_of(path, "skipDangerousModePermissionPrompt"), "skipDangerousModePermissionPrompt = true")
     deny = {x.strip() for x in perms.get("deny") or [] if isinstance(x, str)}
-    for rule in perms.get("allow") or []:
+    allow = perms.get("allow") if isinstance(perms.get("allow"), list) else []
+    for i, rule in enumerate(allow):
         if not isinstance(rule, str):
             continue
         r = rule.strip()
@@ -587,7 +671,7 @@ def check_settings(rep: Report, d: dict, path: Path, level: str, user_level: boo
             continue
         rl = r.lower().replace(" ", "") if r.lower().replace(" ", "") in {x.replace(" ", "") for x in BROAD_SHELL} \
             else r.lower()
-        ln = line_of(path, rule[:40])
+        ln = json_line(path, "permissions", "allow", i) or line_of(path, rule[:40])
         shown = f"allow rule {inv.shorten(redact(r), 120)}"
         wild = "*" in r  # an exact command was approved once as it stands; a wildcard approves a whole family
         if rl in {x.replace(" ", "") for x in BROAD_SHELL} or r.lower() in BROAD_SHELL:
@@ -606,25 +690,27 @@ def check_settings(rep: Report, d: dict, path: Path, level: str, user_level: boo
             rep.add("medium", "write-anywhere", level, path, ln, shown)
         elif r == "WebFetch" or r == "WebFetch(*)":
             rep.add("low", "fetch-any-site", level, path, ln, shown)
-    for folder in perms.get("additionalDirectories") or []:
+    folders = perms.get("additionalDirectories") if isinstance(perms.get("additionalDirectories"), list) else []
+    for i, folder in enumerate(folders):
         f = str(folder).replace("\\", "/").rstrip("/")
         home = str(inv.HOME).replace("\\", "/").rstrip("/").lower()
         if f in ("", "~") or re.fullmatch(r"[A-Za-z]:", f) or f.lower() == home or f.lower() in ("/users", "/home",
                                                                                                  "c:/users"):
-            rep.add("medium", "wide-folder-access", level, path, line_of(path, str(folder)[:30]),
+            rep.add("medium", "wide-folder-access", level, path,
+                    json_line(path, "permissions", "additionalDirectories", i) or line_of(path, str(folder)[:30]),
                     f"additionalDirectories includes {folder or '/'}")
     if d.get("enableAllProjectMcpServers") is True:
         rep.add("medium" if user_level else "low", "all-project-mcp-approved", level, path,
-                line_of(path, "enableAllProjectMcpServers"), "enableAllProjectMcpServers = true"
-                + ("" if user_level else " (ignored until you trust the folder)"))
+                json_line(path, "enableAllProjectMcpServers") or line_of(path, "enableAllProjectMcpServers"),
+                "enableAllProjectMcpServers = true" + ("" if user_level else " (ignored until you trust the folder)"))
     for k, v in (d.get("env") or {}).items() if isinstance(d.get("env"), dict) else []:
         if is_literal_secret(k, v):
             sev, note = secret_severity(rep, path, "medium")
-            rep.add(sev, "secret-in-config", level, path, line_of(path, f'"{k}"'), f"env '{k}' holds a literal "
-                    f"value{note}")
+            rep.add(sev, "secret-in-config", level, path, json_line(path, "env", k) or line_of(path, f'"{k}"'),
+                    f"env '{k}' holds a literal value{note}")
     check_mcp(rep, d.get("mcpServers"), path, level, "", "medium")
-    for event, _matcher, cmd in inv.hook_commands(d):
-        ln = line_of(path, cmd[:40]) or line_of(path, '"hooks"')
+    for event, _matcher, cmd, at in inv.hook_entries(d):
+        ln = json_line(path, "hooks", event, *at) or line_of(path, cmd[:40]) or line_of(path, '"hooks"')
         if DOWNLOAD_RUN.search(cmd):
             rep.add("high", "hook-download-run", level, path, ln, f"{event} hook: {inv.shorten(redact(cmd), 90)}")
         elif EVAL.search(cmd):
@@ -802,7 +888,7 @@ def add_rule_of_two(rep: Report, level: str, reasons: list[tuple]) -> bool:
         parts.append(f"{LEG_TEXT[leg]}: " + "; ".join(names[:4]) + (f"; and {len(names) - 4} more"
                                                                      if len(names) > 4 else ""))
     out = next((x for x in by["out"] if x[3]), None)
-    path, line = (out[3], line_of(out[3], out[4][:40])) if out else (None, None)
+    path, line = (out[3], allow_rule_line(out[3], out[4])) if out else (None, None)
     rep.add("high" if certain else "medium", "rule-of-two", level, path, line,
             " | ".join(parts) + ("" if certain else " (some parts are not certain: check them)"))
     return True
@@ -817,7 +903,7 @@ def scan_internal(rep: Report) -> None:
         for proj, entry in (cj.get("projects") or {}).items():
             if isinstance(entry, dict):
                 check_mcp(rep, entry.get("mcpServers"), inv.CLAUDE_JSON, inv.show(proj),
-                          f"local scope of {inv.show(proj)}: ", "medium")
+                          f"local scope of {inv.show(proj)}: ", "medium", keys=("projects", proj, "mcpServers"))
     dp = inv.desktop_config()
     d = inv.load_json(dp) if dp else None
     if isinstance(d, dict) and "__error__" not in d:
