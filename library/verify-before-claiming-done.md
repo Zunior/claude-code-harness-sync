@@ -8,8 +8,8 @@ applies-when: the user works with plans, subagents or work that spans sessions, 
 sources:
   - https://code.claude.com/docs/en/best-practices
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.331
-verified-on: 2026-11-24
+verified-against: 2.1.332
+verified-on: 2026-11-28
 updated: 2026-11-24
 status: current
 ---
