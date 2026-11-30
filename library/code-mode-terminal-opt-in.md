@@ -21,7 +21,8 @@ related:
 ## Practice
 Code Mode is an experimental opt-in in which Claude writes JavaScript that calls its tools. Try it for one
 terminal session on a task with many related tool calls first; keep it on in user settings only when most work
-happens in interactive terminal sessions.
+happens in interactive terminal sessions. Someone who mostly works in the VS Code panel or Claude Desktop turns it on
+per launch from the shell profile instead.
 
 ## Why
 On tasks with many related tool calls (the same change across many files, searches that need filtering, commands
@@ -35,6 +36,21 @@ does nothing.
 - Every new session: `"env": { "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1" }` in `~/.claude/settings.json`.
   Project settings files ignore the variable (a cloned repository can't turn it on), so user settings, the shell
   or a `--settings` file are the only places.
+- Terminal sessions only: the VS Code panel and Claude Desktop read `~/.claude/settings.json` too, and the docs
+  don't say how they treat the variable. To keep it away from them, set it per launch in the shell profile. In
+  PowerShell (`$PROFILE`), with scripted `-p` runs left as they are:
+
+  ```powershell
+  function claude {
+      if ($args -contains '-p' -or $args -contains '--print') { & claude.exe @args; return }
+      $env:CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = '1'
+      try { & claude.exe @args }
+      finally { Remove-Item Env:CLAUDE_CODE_EXPERIMENTAL_CODE_MODE -ErrorAction SilentlyContinue }
+  }
+  ```
+
+  Bash: `claude() { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 command claude "$@"; }` in `~/.bashrc`. Claude Code's
+  own PowerShell tool starts with `-NoProfile`, so commands Claude runs don't go through the function.
 - Off: remove it, or set `0` in any of those places; a `0` in one place wins over a `1` in another. An
   organization keeps it off with `0` in managed settings.
 - A subagent with an explicit `tools` list needs `REPL` in that list to use Code Mode.
@@ -43,6 +59,8 @@ does nothing.
 ## Pitfalls
 - Doesn't run in the VS Code panel, Claude Desktop, cloud sessions, background jobs or Remote Control. Check
   where the user's sessions actually run before proposing it.
+- `claude -p` and the Agent SDK do run in Code Mode when the variable is set (the changelog fixes Code Mode in
+  both), so a variable set for the whole shell reaches scripts too.
 - Requirements: the native build; a supported model (the docs list them); no API key helper; no gateway; not
   with HIPAA or zero data retention. On Windows it needs Git for Windows, and scripts' shell commands run in Git
   Bash.
