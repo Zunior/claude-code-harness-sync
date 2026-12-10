@@ -9,10 +9,13 @@ sources:
   - https://code.claude.com/docs/en/permissions#manage-permissions
   - https://code.claude.com/docs/en/permissions#additional-directories-grant-file-access-not-configuration
   - https://code.claude.com/docs/en/security#working-with-sensitive-code
+  - https://code.claude.com/docs/en/permissions#wildcard-patterns
+  - https://code.claude.com/docs/en/permissions#where-a-pattern-anchors
+  - https://code.claude.com/docs/en/vs-code
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.331
-verified-on: 2026-11-24
-updated: 2026-11-24
+verified-against: 2.1.340
+verified-on: 2026-12-09
+updated: 2026-12-09
 status: current
 related:
   - never-print-credentials
@@ -33,8 +36,19 @@ user-level additionalDirectories gives every project prompt-free file access to 
 - Rules for one project go into that project's `.claude/settings.local.json`.
 - additionalDirectories grants file access only (no skills, no CLAUDE.md): list only folders that are needed, and
   use `--add-dir` for a one-off.
+- Stop the pile-up at its source: the VS Code approval card names where an "always allow" goes (all projects, the
+  project, this session) and lets you switch it. Send commands that belong to one project to that project, not to
+  all projects. In the CLI, saved rules go to the project's local file.
+- A `*` matches any text, spaces included, and only the words before the first `*` limit the rule. A rule saved
+  from a command that held a regex or glob star (`sed 's/.*//' <file>`) approves far more than that command, and
+  Claude Code warns about it at every start, headless runs included. Remove such rules.
+- Remove rules that print a secret (`gcloud secrets versions access`, `az keyvault secret show`, `vault read`):
+  each use should ask.
+- In `~/.claude/settings.json`, `/path` in a Read or Edit rule means `~/.claude/path`. Use `~/path` or `//c/path`
+  for other folders, and remove rules that point nowhere.
 
 ## Pitfalls
 - Removing a rule only brings its prompt back; it never breaks anything.
+- One clean-up doesn't hold while approvals keep going to all projects: check the destination on the card.
 - Since 2.1.323, "don't ask again" no longer saves a rule that looks like it holds a secret, but older rules stay
   until someone removes them.

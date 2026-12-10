@@ -1,0 +1,69 @@
+---
+id: scheduled-headless-run-least-privilege
+title: Run scheduled Claude jobs headless, with only the tools the job needs
+category: workflow
+level: either
+mechanism: an OS scheduler (Task Scheduler, cron, launchd) running a wrapper script that calls claude -p with --permission-mode dontAsk, --allowedTools, --strict-mcp-config, --max-turns and --append-system-prompt-file
+applies-when: the user runs, or wants, a recurring unattended Claude Code job on their own machine (a scheduled task or cron entry that calls claude -p), or a project set to dontAsk mode so that background subagents run a skill unattended
+sources:
+  - https://code.claude.com/docs/en/headless
+  - https://code.claude.com/docs/en/cli-reference
+  - https://code.claude.com/docs/en/permission-modes#allow-only-pre-approved-tools-with-dontask-mode
+  - https://code.claude.com/docs/en/permission-modes#how-the-classifier-evaluates-actions
+  - https://code.claude.com/docs/en/changelog
+  - harvested from a user harness (2026-12-09)
+verified-against: 2.1.340
+verified-on: 2026-12-09
+updated: 2026-12-09
+status: current
+related:
+  - rule-of-two-permissions
+  - permissions-hygiene
+  - never-print-credentials
+---
+
+## Practice
+Let a wrapper script do the scheduling, the cheap checks and the delivery, and start `claude -p` inside it in
+`dontAsk` mode with an explicit allow list and no MCP servers unless the job names one.
+
+## Why
+Nobody watches a scheduled run: a prompt can't be answered, and whatever the rules allow happens unseen. A job that
+reads text other people write (news, tickets, mail) must not also reach private data and send it out on its own,
+so the allow list stays as small as the task. A cheap check in the script avoids a model run when there is nothing
+new, and a script that delivers the result needs no sending tool in Claude's hands.
+
+## How
+- Script: check cheaply whether there is work (a fetch compared with a saved last-seen marker); only then run
+  Claude; keep a copy of the output; deliver it from the script (mail, file share, chat webhook); on failure, put the
+  marker back so the next run retries; append one line per run to a log.
+- Call: `claude -p "<prompt or /<skill> <args>>" --permission-mode dontAsk --allowedTools "<rule>" "<rule>"
+  --strict-mcp-config --max-turns <n> --append-system-prompt-file <delivery-notes.md>`.
+  - `dontAsk` denies every call that would otherwise prompt; read-only actions and allowed calls still run.
+  - `--strict-mcp-config` without `--mcp-config` skips the servers from `.mcp.json`, `~/.claude.json` and plugins;
+    pass `--mcp-config <file>` for the one server the job needs.
+  - Allow rules: the command and its fixed words first, the `*` only after them (`Bash(<command> <subcommand> *)`,
+    `WebFetch(domain:<host>)`).
+  - `--max-turns` caps a run that goes in circles; the exit code is 0 on success, non-zero on failure.
+- Secrets the script needs (an SMTP app password, a webhook token) live in the OS credential store (Windows
+  Credential Manager, macOS Keychain, libsecret). The script reads them; Claude never sees them.
+- Keep the run's stderr: settings warnings and denied calls show up there.
+- The same holds for a project whose settings set `defaultMode: dontAsk` so that background subagents run a skill
+  unattended in an open session: the skill writes each shell command in one fixed form, and the project allows
+  exactly those forms. Never a bare `Bash` or `PowerShell` rule there: in `dontAsk` it lets every command run
+  unseen.
+
+## Pitfalls
+- Tools that need a person to approve every call (some connector and MCP tools) are denied in `-p` runs even with an
+  exact allow rule: let the script do that step, such as sending the mail.
+- Since 2.1.340, accept edits mode asks before every `mv`, so an unattended run in that mode needs a rule such as
+  `Bash(mv *)`. `dontAsk` with explicit rules doesn't depend on what a mode approves by itself.
+- `--bare`, which the docs recommend for scripted calls that need no hooks, never reads OAuth credentials or the
+  keychain: it needs an API key and doesn't fit a run on a subscription login.
+- Whether claude.ai connectors load in a `-p` run with `--strict-mcp-config` is not documented: if it matters,
+  leave their tools out of the allow list, so `dontAsk` denies them.
+- A run that waits on background work stops after 10 minutes without activity
+  (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` changes the limit).
+- A delete rule for a work folder (`Remove-Item -Recurse -Force "<temp folder>/<job>/*`) also matches a path that
+  climbs out with `..` after the fixed part: let a small script check the name and delete, and allow the script.
+- On Windows, a rule that names the temp folder must name its long path: since 2.1.339 Claude Code uses long names
+  where `%TEMP%` has a short (8.3) name.

@@ -11,9 +11,11 @@ sources:
   - https://code.claude.com/docs/en/permissions
   - https://code.claude.com/docs/en/security
   - https://code.claude.com/docs/en/sandboxing
-verified-against: 2.1.332
-verified-on: 2026-11-26
-updated: 2026-11-26
+  - https://code.claude.com/docs/en/permission-modes#how-the-classifier-evaluates-actions
+  - https://code.claude.com/docs/en/permissions#wildcard-patterns
+verified-against: 2.1.340
+verified-on: 2026-12-09
+updated: 2026-12-09
 status: current
 ---
 
@@ -37,7 +39,8 @@ carries the data or by writing it into a ticket, without anyone seeing a prompt.
   - reaches private data: secrets readable in the harness files, folder access to the home folder or a whole
     drive, MCP tools on databases, trackers, mail or drives;
   - sends data out or changes things: web fetch for any site (an address can carry data), network commands with a
-    wildcard, `git push` with a wildcard, MCP tools that create, edit, send, navigate, click or fill forms.
+    wildcard, `git push` with a wildcard, API clients with a wildcard (`gh api *` can POST and DELETE), MCP tools
+    that create, edit, send, navigate, click or fill forms.
 - When one project gets all three, remove the allow rules of one kind, usually the sending or changing ones (for
   example `mcp__<browser-server>__browser_navigate`, `mcp__<tracker-server>__edit<item>`), so Claude asks first.
   Read-only tools of the same server can stay approved.
@@ -48,6 +51,11 @@ carries the data or by writing it into a ticket, without anyone seeing a prompt.
 
 ## Pitfalls
 - Whole-tool `Bash` or `PowerShell` allow rules, or bypass mode, approve all three at once: fix those first.
+  Interpreter rules with a wildcard count the same (`Bash(python -c *)`, `Bash(node -e *)`,
+  `PowerShell(pwsh -Command *)`): a `*` matches any text, so they run any code.
+- Auto mode doesn't replace this check: a call that an allow rule approves skips its safety check, except browser
+  and simulator actions from MCP servers (since 2.1.340) and tools that always ask a person. Removing the allow rule
+  is what puts the call in front of the check, or of you.
 - `defaultMode: "dontAsk"` adds no safety here: calls the allow rules approve still run without a prompt.
 - Deny rules match commands as written; a missing allow rule (so a prompt) is the dependable control for MCP tools.
 - Judge an MCP tool by what it does (its description in a connected session), not only by its name.

@@ -1,0 +1,43 @@
+---
+id: block-reads-outside-working-directories
+title: Refuse file reads outside the working directories where Claude has no reason to read
+category: permissions
+level: either
+mechanism: permissions.blockReadsOutsideWorkingDirectories in settings, with additionalDirectories in user settings for folders that must stay readable
+applies-when: Claude's work in a project stays inside its working directories, and the machine keeps secrets or private data in other folders (tool configs in the home folder, credential files, other projects)
+sources:
+  - https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories
+  - https://code.claude.com/docs/en/settings#exceptions-to-managed-settings-precedence
+  - https://code.claude.com/docs/en/permissions#where-a-pattern-anchors
+verified-against: 2.1.340
+verified-on: 2026-12-09
+updated: 2026-12-09
+status: current
+related:
+  - rule-of-two-permissions
+  - permissions-hygiene
+---
+
+## Practice
+Set `"permissions": {"blockReadsOutsideWorkingDirectories": true}` where Claude has no reason to read outside the
+project, so its file tools refuse such reads in every permission mode.
+
+## Why
+Outside the project is where private data sits: tokens in tool configs, credential files, other clients' work. A
+hidden instruction in something Claude reads can ask it to open those files. Allow rules and permissive modes can
+approve such reads; this setting refuses them in every mode, `bypassPermissions` included. A `true` in any settings
+file applies, so a repository can turn the block on for itself but can't lift a user's `true`.
+
+## How
+- One project: `.claude/settings.json` (for the whole team) or `.claude/settings.local.json` (only you). Every
+  project: `~/.claude/settings.json`.
+- A folder outside that Claude must still read: list it in `additionalDirectories` in user (or managed) settings.
+  Directories added only in repository settings don't count, and no allow rule lets the file tools through.
+- Remove broad read rules (`Read(//c/**)`, `Read(~/**)`) at the same time: they no longer help, and they suggest
+  access that isn't there.
+
+## Pitfalls
+- It covers Claude's file tools only. Shell commands that read files (`cat`, `Get-Content`) follow the normal
+  permission rules, so keep shell rules narrow as well.
+- Work that reads across projects (a harness review, a search over several repositories) breaks under a user-level
+  `true`: set it per project instead, or list the folders in user-level `additionalDirectories`.
