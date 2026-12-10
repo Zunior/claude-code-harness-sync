@@ -14,6 +14,8 @@ its CWE weakness type. Claude reviews every finding and adds what a script can't
 Usage:
   python security.py                  # user level, Claude Desktop and every project inventory.py finds
   python security.py --project PATH   # user level, Claude Desktop and one project
+  python security.py --selected       # user level, Claude Desktop and the projects picked with
+                                      # inventory.py --select
   python security.py --json           # the same findings as JSON
 """
 from __future__ import annotations
@@ -947,7 +949,7 @@ def merge_secrets(items: list[dict]) -> list[dict]:
     return out
 
 
-def project_paths(only: str | None) -> tuple[list[Path], dict[str, Path]]:
+def project_paths(only: str | None, picked: set[str] | None = None) -> tuple[list[Path], dict[str, Path]]:
     cfg = inv.load_config()
     excludes = [e.lower().replace("\\", "/") for e in cfg.get("exclude", inv.DEFAULT_EXCLUDE)]
     cands: dict[str, str] = {}
@@ -972,7 +974,7 @@ def project_paths(only: str | None) -> tuple[list[Path], dict[str, Path]]:
     user_keys = {inv.norm(inv.HOME), inv.norm(inv.CONFIG_DIR)}
     out = []
     for k, disp in sorted(cands.items(), key=lambda kv: kv[1].lower()):
-        if (only and k != inv.norm(only)) or k in user_keys:
+        if (only and k != inv.norm(only)) or k in user_keys or (picked is not None and k not in picked):
             continue
         if any(fnmatch.fnmatch(disp.lower(), e) for e in excludes) or not os.path.isdir(disp):
             continue
@@ -985,8 +987,15 @@ def project_paths(only: str | None) -> tuple[list[Path], dict[str, Path]]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--project", help="check only this project (plus the user level and Claude Desktop)")
+    ap.add_argument("--selected", action="store_true", help="check only the projects picked with inventory.py "
+                                                            "--select (plus the user level and Claude Desktop)")
     ap.add_argument("--json", action="store_true", help="print the findings as JSON")
     args = ap.parse_args()
+    if args.selected and args.project:
+        ap.error("--selected and --project don't go together")
+    if args.selected and not inv.load_selection():
+        print("ERROR: no saved pick. Run inventory.py --list, ask the user which projects to scan, then --select")
+        return 2
 
     rep = Report()
     user = scan_level(rep, inv.CONFIG_DIR, inv.CONFIG_DIR, "user", True, None)
@@ -994,7 +1003,7 @@ def main() -> int:
     user_items = item_reasons(rep.items, "user", [inv.tilde(inv.CONFIG_DIR)], "user")
     # All three already at the user level: one finding for every project, none repeated per project.
     user_done = add_rule_of_two(rep, "user", allow_reasons(user, user.deny, user.sandbox, "user") + user_items)
-    projects, mem = project_paths(args.project)
+    projects, mem = project_paths(args.project, inv.picked_keys() if args.selected else None)
     for root in projects:
         level, pmem = inv.show(root), mem.get(inv.encode_project(str(root)))
         proj = scan_level(rep, root, root / ".claude", level, False, pmem)

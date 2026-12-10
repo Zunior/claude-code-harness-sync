@@ -1,9 +1,9 @@
 # Harness Sync
 
 A Claude Code plugin that improves your existing harnesses: the user level (`~/.claude`), the Claude Desktop
-config, and every project's CLAUDE.md, rules, skills, agents, hooks, settings and memory. It checks them against
-the current official Claude Code docs and a shared library of practices, publishes a proposal report, and changes
-nothing until you have checked the report and confirmed.
+config, and the CLAUDE.md, rules, skills, agents, hooks, settings and memory of the projects you pick. It checks
+them against the current official Claude Code docs and a shared library of practices, publishes a proposal
+report, and changes nothing until you have checked the report and confirmed.
 
 Status: in testing. It is listed in the team's dev catalog, `team-marketplace-dev`, from this repository's
 `develop` branch, and is not in the stable catalog yet.
@@ -31,8 +31,10 @@ You need read access to the `<project>` Azure DevOps project, git, and Python 3 
    `harness` from it changes nothing else. For a plugin you already have from the stable catalog, read the
    dev catalog's README before you install its develop build, or both copies load.
 
-3. Run `/harness:harness-sync`. The first run copies the shared practice library to
-   `~/.claude/harness-sync/library/` and reviews everything.
+3. Run `/harness:harness-sync`. It first asks which projects it may scan (a checklist panel, or questions where
+   the panel can't show, for example in a narrow terminal); later runs show your last pick already ticked. The
+   first run copies the shared practice library to `~/.claude/harness-sync/library/` and reviews everything you
+   picked.
 
 ## Updates
 
@@ -48,15 +50,16 @@ You need read access to the `<project>` Azure DevOps project, git, and Python 3 
 
 | Skill                                    | Does                                                                        |
 |------------------------------------------|-----------------------------------------------------------------------------|
-| `/harness:harness-sync`                  | review with a security check, a plain-language report, confirmation, apply, record; grows the library |
-| `/harness:harness-library-refresh`       | re-verifies the library against new Claude Code releases; writes only the library |
+| `/harness:harness-sync`                  | asks which projects to scan; review with a security check, a plain-language report, confirmation, apply, record; proposes a shared skill where one does a job better than yours; notes good practices for the library |
+| `/harness:harness-library-refresh`       | asks which of those projects may give their practices to the library and writes them; keeps a card for each useful skill in the marketplaces you tick as your team's, so colleagues with a similar skill hear about it; re-verifies the library against new Claude Code releases; writes only the library. Run `/harness:harness-sync` first |
 
 ## Layout
 
 | Path                     | Contents                                                                   |
 |--------------------------|----------------------------------------------------------------------------|
 | `.claude-plugin/`        | plugin manifest                                                            |
-| `skills/`                | the two skills, with their scripts (`inventory.py`, `changelog.py`, `library.py`) and `library-source.json` (where the shared library is) |
+| `skills/`                | the two skills, with their scripts (`inventory.py`, `changelog.py`, `library.py`, `security.py`) and `library-source.json` (where the shared library is) |
+| `hooks/`, `types/`, `tests/` | the checklist panel both skills ask with, its state contract and its tests |
 | `library/`               | the shareable practice library: one file per practice, `bundles/`, generated `INDEX.md` |
 | `docs/`                  | how the skills work today, the security check's patterns and sources, and ideas and open decisions for later |
 | `.claude/CLAUDE.md`      | instructions for working on this repository (not part of the plugin)      |

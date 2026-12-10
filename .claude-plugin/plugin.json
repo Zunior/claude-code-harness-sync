@@ -6,5 +6,6 @@
     "name": "Sasa Popovic",
     "email": "13466210+Zunior@users.noreply.github.com"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "types": "./types/index.d.ts"
 }

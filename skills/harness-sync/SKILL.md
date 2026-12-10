@@ -1,32 +1,40 @@
 ---
 name: harness-sync
-description: Review and improve the user's Claude Code harnesses - the user level (~/.claude, plus the Claude Desktop config) and every project's CLAUDE.md, rules, skills, subagents, hooks, settings and memory - against the current official Claude Code docs and a library of good practices; publish a report of what to change where, apply what the user confirms after checking it, and grow the library with new practices, including good ones found in the user's own harnesses. Use when the user shares a tip, article or idea about using Claude Code and asks to check or apply it; when they ask to review, sync, audit or tidy their harnesses across projects; or on /harness-sync. Not for a plain one-line edit to the current project's CLAUDE.md, not for refreshing the library alone (that is harness-library-refresh), and not for checking a project's own facts or code references (that is /doctor prompt-audit).
+description: Review and improve the user's Claude Code harnesses - the user level (~/.claude, plus the Claude Desktop config) and every project's CLAUDE.md, rules, skills, subagents, hooks, settings and memory - against the current official Claude Code docs and a library of good practices; publish a report of what to change where (including a shared skill that does the same job better than one of the user's own), apply what the user confirms after checking it, and note good practices found in the user's own harnesses for harness-library-refresh to share. It first asks which projects it may scan. Use when the user shares a tip, article or idea about using Claude Code and asks to check or apply it; when they ask to review, sync, audit or tidy their harnesses across projects; or on /harness-sync. Not for a plain one-line edit to the current project's CLAUDE.md, not for refreshing the library alone (that is harness-library-refresh), and not for checking a project's own facts or code references (that is /doctor prompt-audit).
 argument-hint: "[suggestion text | file | URL] [--full]"
 ---
 
 # Harness sync
 
 Four sources, in this order: **(1)** the official Claude Code docs, **(2)** the user level and Claude Desktop,
-**(3)** every project harness, **(4)** the practice library. From them it builds recommendations for each place,
-updates the library with its own recommendations, publishes a report of proposed harness changes, applies what
-the user confirms after checking it, and records those decisions.
+**(3)** the harnesses of the projects the user picked (step 0), **(4)** the practice library. From them it builds
+recommendations for each place, publishes a report of proposed harness changes, applies what the user confirms
+after checking it, records those decisions, and notes practices worth sharing for `harness-library-refresh`, the
+one skill that writes the library.
 
 Files in `${CLAUDE_SKILL_DIR}` (normally `~/.claude/skills/harness-sync`); the commands below work the same in the
 Bash and PowerShell tools:
 
 - `changelog.py`: Claude Code changelog lines since the last run.
-- `inventory.py`: read-only inventory of the user level, Claude Desktop and every project.
-- `library.py`: list, check, index the library; sync it from the shared copy; record and show decisions.
-- `security.py`: read-only security check of every harness (secrets, permission rules and modes, MCP servers,
-  hooks, skills, agents, instructions and memory, and the Rule of Two combination per project); it never prints a
-  secret value.
-- `LIBRARY.md`: library entry format, sharing rules, decisions. **Read it before writing any entry.**
+- `inventory.py`: lists the projects to pick from (folder names only) and saves the pick; read-only inventory of
+  the user level, Claude Desktop and the picked projects.
+- `mcp__harness__checklist`: the plugin's checklist panel (`hooks/checklist.tsx` in the plugin), there when the
+  plugin is installed on a Claude Code that loads plugin panels; step 0 here and in the refresh use it.
+- `library.py`: list, check, index the library; sync it from the shared copy; record and show decisions; find a
+  shared skill's text (`marketplaces`).
+- `security.py`: read-only security check of the user level and the picked projects (secrets, permission rules
+  and modes, MCP servers, hooks, skills, agents, instructions and memory, and the Rule of Two combination per
+  project); it never prints a secret value.
+- `LIBRARY.md`: library entry format, sharing rules, decisions. **Read it before noting a practice** (step 6):
+  its sharing rules apply to the notes too.
 
-Data in `~/.claude/harness-sync/`: `config.json` (projects, excludes, `library_dir`, private terms),
-`state.json` (last run, changelog version, fingerprint snapshot of the harness files), `decisions.jsonl` (the
-user's choices per practice and target), `log.md` (run history), `reports/` (run reports, only when no
-artifact could be published), `library-sync.json` and `library-upstream/` (the last library sync), and by default
-`library/`. Only the library is ever meant to be shared.
+Data in `~/.claude/harness-sync/`: `config.json` (projects, excludes, `library_dir`, private terms, the team
+marketplaces the refresh cards),
+`state.json` (last run, changelog version, the project pick, fingerprint snapshot of the harness files),
+`decisions.jsonl` (the user's choices per practice and target), `library-candidates.md` (practices noted for the
+library, waiting for the refresh), `log.md` (run history), `reports/` (run reports, only when no artifact could be
+published), `library-sync.json` and `library-upstream/` (the last library sync), and by default `library/`. Only
+the library is ever meant to be shared.
 
 ## Ground rules
 
@@ -66,16 +74,19 @@ artifact could be published), `library-sync.json` and `library-upstream/` (the l
   7-8; the user's decision, 2026-11-24). Never write `~/.claude.json`. Never print credential values (settings
   `env`, MCP server config, `.credentials.json`); the scripts print names only, and you keep it that way when you
   read files yourself.
-- **Library: your recommendation, no approval needed** (the user's decision, 2026-11-23). It is written once after
-  the analysis (step 6), and again after the user's answer only for changes the user asked for that differ from
-  the proposal (step 10; decided 2026-11-24). It records the best current form of each practice whatever a project
-  chose; per-project choices go to `decisions.jsonl`. It must stay shareable: generic wording per `LIBRARY.md`,
-  and `library.py check` passing after every write.
+- **Projects: ask first** (the user's decision, 2026-12-09). No project's harness is read before the user has
+  picked the projects to scan (step 0). Only picked projects are scanned, checked, proposed for and changed; the
+  user level and Claude Desktop always are.
+- **Library: read only here** (the user's decision, 2026-12-09). This skill never writes library entries or
+  bundles. Practices worth sharing go to `~/.claude/harness-sync/library-candidates.md` (steps 6 and 10);
+  `harness-library-refresh` asks which of those projects may give practices to the shared library and writes
+  only theirs. `library.py sync` (step 4) still brings the shared library in, and per-project choices still go to
+  `decisions.jsonl`.
 - **Each project's own rules decide how its harness is edited.** Read the target project's CLAUDE.md (its part on
   skills, hooks and agents in particular) before touching its files: companion files, line endings, commits.
 - **No commits, no pushes.** Report which repos now have uncommitted harness changes.
 - **Models:** inventory and excerpt-gathering subagents run on Sonnet with low effort. Judgment (classifying,
-  harvesting, writing entries, conflicts) and every edit stay with you or an Opus subagent. Name the split when
+  harvesting, noting candidates, conflicts) and every edit stay with you or an Opus subagent. Name the split when
   you launch agents.
 
 ## Modes
@@ -85,6 +96,50 @@ artifact could be published), `library-sync.json` and `library-upstream/` (the l
 - **Review** (no suggestion): all four sources, **incremental**: changelog since the last run, harness files
   that are new, changed or deleted since the last snapshot (`--since last`), new projects in full, and library
   practices revised since their decisions. The first run, an empty library, or `--full` means everything.
+
+Both start with step 0. "Every project" below always means every picked project.
+
+## 0. Which projects to scan
+
+Before anything reads a project, the user picks the projects. The user level and Claude Desktop are always
+scanned and are not on the list.
+
+```bash
+python "${CLAUDE_SKILL_DIR}/inventory.py" --list --json
+```
+
+It lists the projects found that have a harness or memory, from folder names alone (no file is read), numbered,
+each with `label`, `path`, `picked` (in the last pick) and `never_scanned`; `picked_before` is null on a first
+pick. Ask with the first of these that works:
+
+1. **The checklist panel.** Call `mcp__harness__checklist` (load it with ToolSearch when it is deferred) with
+   `title` "Projects to scan", a `question` saying that the user level and Claude Desktop are always included and
+   that a tick lets this run read and change that project's Claude files, `confirm` "Scan these", and one item per
+   project: `id` its number as a string, `label`, `detail` the path (plus "never scanned" where true), and `picked`
+   as listed, so last time's projects start ticked. The person ticks and unticks, or uses All or None, and confirms.
+   - `done`: the numbers ticked; an empty list means the user level and Claude Desktop only.
+   - `closed`: ask in the chat whether to pick again or stop the run; read no project meanwhile.
+   - `unavailable`, or no such tool (the plugin's panel isn't loaded, an older Claude Code, a terminal too narrow
+     for it): the question dialog, next.
+2. **The question dialog** (AskUserQuestion, `multiSelect`). It can't show boxes already ticked, so:
+   - First pick: one list, "All <n> projects" first, then one option per project (`label`; the path as
+     description). Each question holds up to 4 options and the dialog up to 4 questions: spread the projects over
+     questions headed "Scan 1/3" and so on, "All" in the first only.
+   - Later picks: last time's projects in questions "Scanned last time: tick to drop", the others in questions
+     "Not scanned last time: tick to add" with "All <n> projects" first among them. Ticking nothing keeps last
+     time's pick. A question left with one project gets a second option, "Keep as is".
+3. **A list in the chat**, when the lists don't fit in 4 questions of 4 options, or there is no dialog either: one
+   numbered line per project, `[x]` for last time's; the user answers "ok" (keep), "+2 -3", "all", "none" or
+   "1, 4". Stop until they answer.
+
+Save the answer, then say in one chat line how many projects this run covers:
+
+```bash
+python "${CLAUDE_SKILL_DIR}/inventory.py" --select 1 3 5     # or: all | none | same (last time's pick)
+```
+
+From here on every `inventory.py` and `security.py` call takes `--selected`, so only picked projects are read. A
+project the user wants added later in the run needs a new `--select` first.
 
 ## 1. Official docs: what is current
 
@@ -107,19 +162,21 @@ built-in feature), or **not documented** (judge it on its merits). Note the newe
 ## 2-3. User level, Claude Desktop and projects
 
 ```bash
-python "${CLAUDE_SKILL_DIR}/inventory.py" --since last        # review mode; add --memories for a sweep
-python "${CLAUDE_SKILL_DIR}/inventory.py"                     # suggestion mode or --full
-python "${CLAUDE_SKILL_DIR}/inventory.py" --project "<path>"  # one project
+python "${CLAUDE_SKILL_DIR}/inventory.py" --selected --since last   # review mode; add --memories for a sweep
+python "${CLAUDE_SKILL_DIR}/inventory.py" --selected                # suggestion mode or --full
+python "${CLAUDE_SKILL_DIR}/inventory.py" --project "<path>"        # one picked project
 ```
 
 It finds projects in `~/.claude.json` (paths only) and `config.json`, merges path spellings, skips excluded and
-vanished folders, and prints each harness file with line count, line endings, encoding problems, git tracking,
-headings, frontmatter summaries, settings and hook wiring (names only), memory counts and index problems. Its
-"Not scanned" section lists what it skipped. A missing project goes into `extra_projects` in `config.json`.
+vanished folders, and prints each picked project's harness files with line count, line endings, encoding problems,
+git tracking, headings, frontmatter summaries, settings and hook wiring (names only), memory counts and index
+problems. Its "Not scanned" section lists what it skipped, the projects not picked first (never read). A missing
+project goes into `extra_projects` in `config.json`.
 
 `--since last` compares every harness file (skill supporting files and memories included) with the fingerprint
 snapshot saved at the end of the last run (step 11). It marks files `NEW` or `CHANGED`, and its last section lists
-deleted files, new projects (review those in full) and projects in the snapshot that are no longer scanned. A
+deleted files, new projects (picked, and not in the snapshot: review those in full) and picked projects in the
+snapshot that are no longer found. A project picked again after a pause is compared with its last scan. A
 deleted file in a target means re-checking the decisions recorded as `applied` there
 (`library.py matrix --target <target>`). Without a snapshot it falls back to the last run's date and says so.
 
@@ -142,7 +199,8 @@ fetched, go on with the copy it used and say so in the report.
 
 Read `INDEX.md` in the library folder (bundles first, then practices) and the entries relevant to this run. For
 a bundle that fits a target, `python "${CLAUDE_SKILL_DIR}/library.py" bundle <id> --target <target>` shows what
-the target already has. A practice is **open** for a target
+the target already has. **Skill cards** (`skill-cards/` in the library, listed in `INDEX.md`) point to whole skills
+others can install; step 5 compares the user's own skills with them. A practice is **open** for a target
 (the user level, Desktop, or a project) when it is `current`, its `applies-when` fits that target, and the target
 has no decision for it yet or the entry was revised after the decision. Superseded entries matter too: a target
 that applied the old form should move to what replaced it.
@@ -151,7 +209,8 @@ that applied the old form should move to what replaced it.
 
 Gather candidates from: the suggestion's items; open library practices; **bundles** that fit a target (a new
 project, or one that already has part of a bundle: its missing members become candidates, grouped under the
-bundle); docs changes that affect what the harnesses do; and a sweep (only the items' area in suggestion mode, everything in review mode):
+bundle); **skill cards** that one of the user's skills falls short of (Similar skills, below); docs changes that
+affect what the harnesses do; and a sweep (only the items' area in suggestion mode, everything in review mode):
 
 - **Lift:** the same rule or fact in two or more projects (CLAUDE.md, rules, `feedback`/`user` memories) that is
   about the machine or the user's preferences: propose it for the user level and remove the project copies,
@@ -166,10 +225,30 @@ bundle); docs changes that affect what the harnesses do; and a sweep (only the i
 - **Conflicts** between levels. Contradictions inside one project's files are prompt-audit's job too.
 - **Drift** between copies a project keeps in step (CLAUDE.md vs AGENTS.md, `.claude/skills` vs `.agents/skills`).
 
+**Similar skills** (the user's decision, 2026-12-09). For each skill of the user level and the picked projects,
+look for a current skill card for the same job: compare the skill's name, description and what it calls (read its
+`SKILL.md` and scripts) with the card's `purpose` and `tools`. Judge the job, not the words: "create Jira tasks"
+and "file a ticket" can be one job. When the card's `does` lists things the user's skill doesn't do, that is one
+candidate for the skill's target, with three answers for the user:
+
+- **use the shared skill:** install the plugin the card's `get` names, then the user's own skill is removed only if
+  they say so (a project skill git-tracked in a repo with a remote stays: teammates may use it);
+- **add the missing steps** to their own skill, taken from the shared skill's text, written in their skill's own
+  style. `library.py marketplaces <marketplace> --plugin <plugin> --fetch-to "<the session's scratchpad>/plugins"`
+  prints where to read it (a plugin often lives in its own repository, not in the marketplace's copy); delete
+  that folder afterwards;
+- **keep theirs**, recorded so the card isn't proposed there again until it changes.
+
+No candidate when the user's skill already does what the card lists (a skill that does more is harvested, below),
+when `~/.claude/plugins/installed_plugins.json` already lists the card's plugin (record it `applied`, "already in
+place"), or when a decision for that card and target exists and the card's `updated` isn't newer. When
+`~/.claude/plugins/known_marketplaces.json` lacks the card's marketplace, the user can't install it: no row, one
+line at the report's end. Read those two files for their keys only.
+
 **Security check**, in every run and for every target, whatever the mode:
 
 ```bash
-python "${CLAUDE_SKILL_DIR}/security.py"
+python "${CLAUDE_SKILL_DIR}/security.py" --selected
 ```
 
 It lists findings worst first, each with its severity, file and line, why it matters, the fix, the risk names
@@ -205,7 +284,7 @@ out of it. For each finding:
   reads), and the user puts the value in their environment or credential store. A secret in a file shared through
   git also gets a step only the user can do: replace (rotate) it with whoever issued it, because deleting it from
   the file doesn't remove it from the history.
-- A pattern that would help other users becomes a library practice in step 6, like any harvest.
+- A pattern that would help other users is noted for the library in step 6, like any harvest.
 - In suggestion mode, only Critical and High findings become rows; the report gives the count of the others.
 
 Sources: OWASP Top 10 for LLM Applications (https://genai.owasp.org/llm-top-10/), OWASP Top 10 for Agentic
@@ -220,17 +299,20 @@ touches permissions, hooks, MCP or sandboxing; the MCP Top 10 is still a beta, s
 **Harvest** from the user level as well as the projects: practices that work well and would help elsewhere (a
 hook, an agent, a rule pattern, a CLAUDE.md convention, a global preference) and are not in the library yet.
 Harvest the mechanism, never the project's content. They
-become library entries in step 6, in their current recommended form, and candidates for the other targets they
-fit. Check each one for **dependencies across levels**: does the project practice lean on something in the
-user's global harness (or the reverse)? Then the other part becomes its own entry and goes in `requires`.
-Also note every target where a library practice (new or old) is **already in place**, and **combinations
-that work well together** across levels (a global rule plus the project hook and skill that build on it): those
-become bundles.
+are noted for the library in step 6, in their current recommended form, and become candidates for the other
+picked targets they fit. Check each one for **dependencies across levels**: does the project practice lean on
+something in the user's global harness (or the reverse)? Then the other part is noted as a practice of its own
+and named under `Requires`. Also note every target where a library practice is **already in place**, and
+**combinations that work well together** across levels (a global rule plus the project hook and skill that build
+on it): those are noted as bundles. A **whole skill** of the user's that does a job clearly better than a plain
+skill for it would (it follows written rules, fills what others leave empty, does the follow-up steps) is noted
+as a skill card, for other users' Similar skills check.
 
 **Impact check for every global candidate.** The user level reaches every project, including ones created later.
 Compare the candidate with each project's harness (inventory, CLAUDE.md files, rules, skills, agents, hooks,
 settings; never its code): does a project rule say the opposite, does the project have a skill, agent or hook of
-the same name, does a project rely on behaviour the change alters? Then:
+the same name, does a project rely on behaviour the change alters? Only picked projects are read: when some were
+left out in step 0, a Global row says in its details that it was not checked against them, and how many. Then:
 
 | Result                                                                         | Propose                                        |
 |--------------------------------------------------------------------------------|------------------------------------------------|
@@ -275,22 +357,47 @@ One decision per candidate:
 | Superseded / outdated   | per step 1; also remove workarounds the new feature replaces            |
 | Skip                    | doesn't fit how this user works; say why                                |
 
-## 6. Update the library (no approval needed)
+## 6. Note practices for the library (no approval needed)
 
-Following `LIBRARY.md`:
+Nothing goes into the library here. Practices worth sharing are noted in
+`~/.claude/harness-sync/library-candidates.md` (create it when missing). `harness-library-refresh` reads that file,
+asks the user which of the projects picked in step 0 may give practices to the shared library, and writes entries
+only for those, per `LIBRARY.md`.
 
-- Add an entry for each new practice: from the suggestion (when you recommend it), from the docs, or harvested.
-  Write your recommended form, adjusted to the current docs, even if the user later declines it for a project.
-- Update entries this run showed to be outdated (`updated` bumps) and re-verified ones (`verified-*` only).
-  Supersede or retire instead of deleting.
-- Set `requires` for the cross-level dependencies found while harvesting.
-- Add or update **bundles** for the working combinations noted in step 5 (format in `LIBRARY.md`); keep each
-  bundle complete under `requires` and its members current.
-- Run `library.py check` until it reports 0 problems. Reword, and add new client or project names to
-  `private_terms` in `config.json`, rather than ignoring a finding. Then run `library.py index`.
-- Record where practices are already in place, the user level included:
+- Note each new practice: from the suggestion (when you recommend it), from the docs, or harvested from the user
+  level or a picked project. Note your recommended form, adjusted to the current docs, even if the user later
+  declines it for a project.
+- Note library entries this run showed to be outdated (what changed, with the doc URL), and **bundles** for the
+  working combinations noted in step 5, with their members.
+- Note a **skill card** for a skill harvested whole (step 5), in `LIBRARY.md`'s card terms: its purpose, what it
+  adds over a plain skill for the same job, the tools it calls, generically, and where it lives:
+  `plugin: <plugin>@<marketplace> skill: <name>` when its folder is inside a plugin (a
+  `.claude-plugin/plugin.json` above it) that a marketplace in `known_marketplaces.json` lists, otherwise "not in a
+  plugin yet". Describe what it does; never copy its rules, templates, keys or field ids. A skill of a plugin in a
+  marketplace saved as the team's (`team_marketplaces` in `config.json`) needs no note: the refresh cards those
+  itself.
+- Write the mechanism in generic words, as `LIBRARY.md` asks of an entry: no client, project or person names, no
+  paths, so the refresh can share it once allowed. Only the section heading says where it came from.
+- One `##` section per source, its heading the project's `path` exactly as `inventory.py --list` gives it,
+  "User level", "Suggestion: <title>" or "From the docs"; one `###` block per practice under it. Add to a
+  section that is already there, and update a block for the same practice rather than adding a second one:
+
+  ```markdown
+  ## <project path | User level | Suggestion: <title> | From the docs>
+
+  ### <plain title of the practice>
+  - Found: YYYY-MM-DD, in <files relative to the project root | the doc URL>
+  - Kind: new practice | change to <library id> | bundle of <titles or ids> | skill card (get: plugin: <plugin>@<marketplace> skill: <name> | not in a plugin yet)
+  - Mechanism: <CLAUDE.md line | rules file | skill | hook | settings | subagent | memory>, at <user | project> level
+  - What it does: <one or two generic sentences>
+  - Requires: <titles noted here, library ids, or none>
+  - Note: <why it works, the docs checked, what the refresh should verify>
+  ```
+
+- Record where library practices are already in place, the user level included:
   `python "${CLAUDE_SKILL_DIR}/library.py" decide <id> <target> applied --reason "already in place"`.
-  This is what lets `deps` see that a project's requirement is met.
+  This is what lets `deps` see that a project's requirement is met. Decisions are the user's own record, not
+  the library.
 
 ## 7. Proposal report, then wait
 
@@ -320,15 +427,22 @@ Every row must make sense without its technical details, which stay one click aw
 5. **Details** under each row, collapsed (`<details>`): the files and lines, the exact text or setting, the
    library practice id, the evidence (doc URL, `file:line`), "needs #n" links and, for security rows, the risk
    names and the CWE type.
-6. Rows that complete a bundle sit together under a plain heading ("These 4 work together: <bundle title>; 2 are
+6. A **shared-skill row** (Similar skills, step 5) names both skills plainly and says what the shared one adds
+   ("Your jira-task skill creates a plain task; a shared skill also follows the team's rules, adds subtasks and
+   drafts release notes"), and offers its three answers: use the shared skill, add what's missing to yours, or
+   keep yours. Its details name the card, the plugin and the files of the user's skill.
+7. Rows that complete a bundle sit together under a plain heading ("These 4 work together: <bundle title>; 2 are
    already in place"), in the bundle's apply order, with its id in the heading's details, so the user can answer
    "bundle <id>".
-7. No jargon in the visible text: no library ids, and not "lift", "push down", "harvest" or "sweep"; say "move
+8. No jargon in the visible text: no library ids, and not "lift", "push down", "harvest" or "sweep"; say "move
    this rule to your personal settings so every project gets it". Name files only in Details. A term that can't
    be avoided (hook, skill, subagent, MCP server, permission rule, memory) links to a **glossary** at the end of
    the report: one plain sentence per term the report uses.
-8. **At the end:** what the library learned in step 6 (plain titles), candidates decided Skip and why, the docs
-   version checked, the library sync line from step 4, and the security check's sources.
+9. **At the end:** the practices noted for the library in step 6 (plain titles) with one line: "They go into the
+   shared library only after you run /harness-library-refresh and allow their project there"; candidates decided
+   Skip and why; shared skills that fit but need a marketplace this machine hasn't added; how many projects this
+   run covered (step 0); the docs version checked; the library sync line from step 4; and the security check's
+   sources.
 
 Write in the language the user writes to you. The report is a Claude artifact; don't print it in the chat.
 - **Publishing:** follow the Artifact tool's own rules for a new page (it names the design skill or quickstart to
@@ -338,8 +452,9 @@ Write in the language the user writes to you. The report is a Claude artifact; d
   never copy its content into the library.
 - **Chat:** the link, the number of proposed changes and of security findings (with the worst severity), and one
   request in plain words: "Look through the report, then tell me which numbers to apply: 'all', '1, 3, 5' or
-  'bundle <id>'. You can also ask 'explain 4', change a row, or ask for something of your own." Then stop until
-  the user answers.
+  'bundle <id>'. You can also ask 'explain 4', change a row, or ask for something of your own." When there are
+  shared-skill rows, add: "For a shared skill, say which way: '6 use', '6 add' or '6 keep'." Then stop until
+  the user answers. A shared-skill row picked without a way is asked about in step 8.
 - **No Artifact tool** in this session (another client, or artifacts turned off): write the same report, in the
   same order, as Markdown to `~/.claude/harness-sync/reports/YYYY-MM-DD.md` (add `-2`, `-3` for a second run that
   day), with each row's details as an indented list under it; give its path in the chat, and rewrite that file in
@@ -382,44 +497,50 @@ its level and mechanism, and run the impact check when it would go global. Then:
 - **Mirrors:** a new or renamed skill in a project that keeps copies for other agents follows that project's
   rule for the copy (for example an `.agents/skills/` entrypoint plus the files that list the skills).
 - **Memory:** edit in place; when deleting a memory, also remove its pointer line from MEMORY.md.
+- **Shared skills:** "use" installs the plugin with `claude plugin install <plugin>@<marketplace>` (the user then
+  runs `/reload-plugins` or restarts), and removes their own skill only if they asked to. "add" copies the missing
+  steps from the shared skill's text into their skill, in its style, keeping its name and place.
 - **Verify:** grep again for each applied change: present exactly where intended, gone from where it moved from,
   no duplicates. Re-run `inventory.py --project` for projects where files were added or removed.
 
-## 10. Library: the user's own changes
+## 10. Note the user's own changes for the library
 
 Only when the user asked for something that differs from the report, whatever the answer to the last question in
-step 8. Rows the user only picked or left out need nothing more: step 6 already wrote them.
+step 8. Rows the user only picked or left out need nothing more: step 6 already noted them. Notes go to
+`library-candidates.md`, in the step 6 format, under the section of the target the change was made in.
 
-- **A change the report didn't propose:** add it as a practice, or extend the entry it belongs to, per
-  `LIBRARY.md`: generic, in its recommended current form. Check the docs (step 1) when it uses a mechanism this
-  run didn't check. A one-off fix with nothing to repeat (removing one stale file) gets no entry.
-- **A proposed row the user changed:** update its entry only when the change improves the practice in general. A
-  variant that only suits that target (other wording, another file there) leaves the entry as it is and is noted
-  in the decision's reason (step 11).
-- Run `library.py check` until it reports 0 problems, then `library.py index`.
+- **A change the report didn't propose:** note it as a new practice, or as a change to the entry it belongs to:
+  generic, in its recommended current form. Check the docs (step 1) when it uses a mechanism this run didn't
+  check. A one-off fix with nothing to repeat (removing one stale file) gets no note.
+- **A proposed row the user changed:** note a change to its entry only when the change improves the practice in
+  general. A variant that only suits that target (other wording, another file there) is noted in the decision's
+  reason instead (step 11).
 
 ## 11. Record
 
 - For every proposed row that has a library entry, record the outcome:
   `python "${CLAUDE_SKILL_DIR}/library.py" decide <id> <user|desktop|project path> <applied|declined|not-applicable> --reason "<the user's reason or variant, if any>"`.
-  Declined rows are not proposed again until their entry changes. A change of the user's own that got an entry in
-  step 10 is recorded as `applied` for its target.
+  Declined rows are not proposed again until their entry changes. A shared-skill row is recorded on its card,
+  for the target where the user's skill lives: `applied` with the reason "uses the shared skill" or "added its
+  steps to <skill>", or `declined` with "keeps own skill".
 - Append to `~/.claude/harness-sync/log.md` (create when missing):
 
   ```markdown
   ## YYYY-MM-DD: <suggestion title | review>
   Source: <URL | file | pasted | review>. Docs checked up to <version>.
+  Projects: <n> picked of <m> offered
   Report: <link | path>
-  - Library: added <ids>; updated <ids>; superseded <ids>; from the user's own changes <ids>
+  - Noted for the library: <plain titles> (from the user's own changes: <titles>)
   - <row> -> <target> (applied | declined: why | skipped: why)
   - user's own: <change> -> <target>
   ```
 
   After a "no" in step 8, write "Stopped before adjustments." in place of the row lines.
 - `python "${CLAUDE_SKILL_DIR}/changelog.py" --mark <newest version seen>` (also sets `last_run`).
-- `python "${CLAUDE_SKILL_DIR}/inventory.py" --record`: saves the fingerprint snapshot for the next
-  `--since last`. Run it after applying, so this run's own edits don't show up as changes next time. Both commands
-  refuse to overwrite a `state.json` that isn't valid JSON; report it instead of deleting the file.
+- `python "${CLAUDE_SKILL_DIR}/inventory.py" --record --selected`: saves the fingerprint snapshot of the picked
+  projects for the next `--since last`; projects not picked keep their earlier fingerprints. Run it after
+  applying, so this run's own edits don't show up as changes next time. Both commands refuse to overwrite a
+  `state.json` that isn't valid JSON; report it instead of deleting the file.
 
 ## 12. Final report
 
@@ -431,11 +552,13 @@ the chat.
   then a checklist **What you need to do now** (edit Claude Desktop, replace a secret, restart Claude Code,
   `/reload-plugins`, commit the changes in a shared repo); then the security section with what was fixed and what
   still needs the user; then every proposal row marked **Applied** or **Not applied** (with the reason), its
-  details collapsed as in step 7 (files and paths there); the user's own changes; library entries added or
-  updated in steps 6 and 10 (plain titles); and, in Details, the repos with uncommitted harness changes
-  (`git status --short` in each touched repo) and the docs version checked.
+  details collapsed as in step 7 (files and paths there); the user's own changes; the practices noted for the
+  library in steps 6 and 10 (plain titles), with the step 7 line on /harness-library-refresh; and, in Details,
+  the repos with uncommitted harness changes (`git status --short` in each touched repo) and the docs version
+  checked.
 - **Chat:** one or two lines only, in plain words: the link, how many changes were applied and not applied, and
-  the next thing the user must do, if any.
+  the next thing the user must do, if any. When practices were noted for the library, add: "To share the good
+  practices found, run /harness-library-refresh; it asks which projects may give them."
 - **No Artifact tool:** rewrite the Markdown file from step 7 and give its path.
 
 ## Notes

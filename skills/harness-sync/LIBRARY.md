@@ -6,21 +6,29 @@ Shared reference for the `harness-sync` and `harness-library-refresh` skills.
 
 A catalog of practices for setting up a Claude Code harness: what to put in CLAUDE.md, rules, skills,
 subagents, hooks, settings and memory, and how. Each entry holds **the recommended form as of the docs version
-it names**: Claude's recommendation, checked against the official docs, whatever any one project chose. The
+it names**: Claude's recommendation, checked against the official docs, whatever any one project chose. Beside
+the practices it holds bundles and **skill cards**, which point to whole skills worth installing (below). The
 library is never loaded into a session; only these two skills read it.
 
 **Nothing per user** (decided 2026-11-23): no per-user folders, no copies of anyone's actual harness, and no
 record of who applied what. Good parts of a user's harness enter as generic practices and bundles; each user's
 choices stay in their own `decisions.jsonl`.
 
+**Who writes it** (decided 2026-12-09): only `harness-library-refresh`. `harness-sync` reads the library and
+notes the practices it finds in `library-candidates.md`; the refresh asks which of the projects picked in
+`harness-sync` may give theirs, and writes entries only for those (and for practices from a suggestion or the
+docs). It also writes the skill cards for the skills of the marketplaces the user ticks as the team's. The notes
+follow this file's sharing rules too, apart from their section headings.
+
 ## Shareable vs personal
 
 | Where                                   | What                                              | Shared later? |
 |-----------------------------------------|---------------------------------------------------|---------------|
-| library folder (`library_dir`)          | `<id>.md` per practice, `bundles/<id>.md`, generated `INDEX.md` | yes |
+| library folder (`library_dir`)          | `<id>.md` per practice, `bundles/<id>.md`, `skill-cards/<id>.md`, generated `INDEX.md` | yes |
 | `~/.claude/harness-sync/decisions.jsonl`| which practice was applied/declined where, why    | never         |
-| `~/.claude/harness-sync/config.json`    | library location, private terms and hosts         | never         |
-| `~/.claude/harness-sync/state.json`, `log.md` | last run, changelog version, file fingerprints (no content), run history | never |
+| `~/.claude/harness-sync/config.json`    | library location, private terms and hosts, the team marketplaces | never |
+| `~/.claude/harness-sync/state.json`, `log.md` | last run, changelog version, the project pick, file fingerprints (no content), run history | never |
+| `~/.claude/harness-sync/library-candidates.md` | practices harness-sync noted, by project, waiting for the refresh | never as is: the refresh writes allowed ones as entries |
 | run reports (private artifacts, or `~/.claude/harness-sync/reports/`) | what one run changed, with project names and paths | never |
 | `~/.claude/harness-sync/library-sync.json`, `library-upstream/` | the last library sync: file hashes, and the fetched shared copy | never (local cache) |
 
@@ -158,6 +166,68 @@ Optional: what to adapt per user or project, which parts are global and which ar
 - **Current members only:** when a member is superseded, swap in its replacement and bump `updated`
   (`check` flags it). `status`, `superseded-by` (another bundle) and the `verified-*` fields work as for practices.
 
+## Skill cards
+
+Decided 2026-12-09. A skill card points to a whole skill that others can install because it does a job better
+than the plain skills people write for themselves: for example one that creates Jira work items by written team
+rules (issue type, parent, required fields, subtasks, release notes) where a plain one creates a bare task. The
+card never copies the skill. The skill lives in a plugin in a marketplace; the card says what it is for, what it
+adds, and how to install it. harness-sync compares each user's own skills with the cards (on their machine:
+their skills never leave it) and proposes the better one; the user chooses.
+
+Cards come from two places, both written by `harness-library-refresh`: a skill `harness-sync` found in a user's
+own harness, once it is published in a plugin (the refresh's step 4), and the skills of the plugins in the
+marketplaces the user ticks as the team's (its step 5, added 2026-12-09).
+
+File `skill-cards/<id>.md`, LF, UTF-8; the id must differ from every practice and bundle id:
+
+```markdown
+---
+id: jira-items-by-team-rules
+title: Create Jira work items that follow the team's rules
+purpose: create Jira work items (stories, tasks, subtasks, release notes) from a request in the chat
+does:
+  - chooses the issue type and parent by written team rules
+  - creates the subtasks a task type needs
+tools:
+  - a Jira MCP server's create-issue tool
+get: plugin: <plugin>@<marketplace> skill: <skill>
+plugin-version: 1.4.0
+updated: 2026-12-09
+status: current
+---
+
+## Purpose
+The job, in a sentence or two.
+
+## What it adds
+What it does that a plain skill for the same job usually doesn't.
+
+## Get it
+How to install it, and what to do with a similar skill of one's own: remove it, or hide it with
+`skillOverrides`, so the two don't both trigger.
+```
+
+- **`purpose`** names the job so a similar skill can be recognised by it; **`does`** lists what the skill adds
+  over a plain one; **`tools`** names what it calls, generically. `requires` (practice ids) is optional.
+- **`get` is the only internal name on a card:** `plugin: <plugin>@<marketplace>`, then ` skill: <name>` with the
+  plugin's skills the card covers (comma-separated when several skills are one job; every new card names them),
+  nothing else (no URL). `check` exempts that one line from the private-name check, and enforces its form. A skill
+  that isn't in a plugin yet gets no card: it has to be published in one first.
+- **`plugin-version`** (optional) is the plugin's version the card was described from, or its short commit when
+  the plugin has no version. `library.py marketplaces` compares it with the marketplace's current one, so the
+  refresh knows which cards to read again.
+- **A product name is described by its kind** ("a workflow server", "an issue tracker") when it is a private term:
+  the `get` line already says which plugin it is.
+- **Described, never copied:** no rule text, project keys, field ids or templates from the skill, and no client,
+  project or person names anywhere else on the card.
+- **One card per job:** a better skill for the same job supersedes the card (`superseded-by` another card), and
+  `check` refuses one skill on two current cards. `updated` bumps when what the skill adds changes, and that makes
+  harness-sync offer it again to users who kept their own.
+- **Retired** when its skill leaves the plugin or the plugin leaves the marketplace, with the reason in the body.
+- **Decisions** use the card id, for the target where the user's similar skill lives: `applied` when they use the
+  shared skill or added its missing steps to theirs (the reason says which), `declined` when they keep theirs.
+
 ## Decisions (personal)
 
 `decisions.jsonl` has one JSON object per line: `date`, `practice` (entry id), `target` (`user`, `desktop` or a
@@ -178,10 +248,12 @@ A requirement counts as met for a target when it is applied there, or, for `glob
 
 | Command                               | Does                                                           |
 |---------------------------------------|----------------------------------------------------------------|
-| `list [--older-than VERSION]`         | entries with status and last verification; oldest version     |
-| `check`                               | format + sharing-safety lint, exit 1 on any problem           |
+| `list [--older-than VERSION]`         | entries, bundles and skill cards with status and last verification; oldest version |
+| `check`                               | format + sharing-safety lint of entries, bundles and skill cards, exit 1 on any problem |
 | `index`                               | regenerate `INDEX.md` (never hand-edit it)                     |
 | `matrix [--target T] [--revised]`     | latest decision per practice and target; flags REVISED and REQUIRES UNMET |
 | `deps ID --target T`                  | the `requires` tree of ID and whether T has each part (directly or via user level) |
 | `bundle ID --target T`                | a bundle's members in apply order, what T has, where missing ones belong |
-| `decide ID TARGET STATUS [--reason]`  | append a decision                                              |
+| `decide ID TARGET STATUS [--reason]`  | append a decision on a practice or a skill card                |
+| `marketplaces [--team A,B]`           | the marketplaces added on the machine, the team's marked; `--team` saves the team's in config.json |
+| `marketplaces NAME... [--plugin P] [--fetch-to DIR]` | each plugin's skills, the file to read and the card covering each; cards whose skill is gone; `--fetch-to` reads the marketplace's repository as it is now (says when the user's copy is behind) and plugins kept in their own repository (manifest, skills, commands) |

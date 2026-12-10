@@ -7,15 +7,23 @@ frontmatter, settings summaries and auto-memory counts.
 
 It never prints file bodies, settings values that can hold credentials (env,
 MCP server config) or anything from ~/.claude.json except project paths. The only
-file it writes is ~/.claude/harness-sync/state.json, and only with --record.
+file it writes is ~/.claude/harness-sync/state.json, and only with --record or --select.
 
 Usage:
+  python inventory.py --list [--json] # the projects that can be scanned, numbered, last pick marked;
+                                      # looks at folder names only, reads no harness file
+  python inventory.py --select 1 3 5  # save the projects the user picked: numbers from --list,
+                                      # paths, or one of all / none / same (the last pick)
+  python inventory.py --show-selection   # the saved pick and whether harness-sync has run here
+  python inventory.py --selected      # user level + Claude Desktop + the picked projects
   python inventory.py                 # user level + Claude Desktop + every project
   python inventory.py --project PATH  # user level + Claude Desktop + one project
   python inventory.py --memories      # also list each memory's type, name and description
   python inventory.py --since last    # compare with the snapshot of the last harness-sync run
   python inventory.py --since 2026-11-01   # mark files modified on or after a date
-  python inventory.py --record        # save the snapshot (end of a harness-sync run)
+  python inventory.py --record        # save the snapshot (end of a harness-sync run); with
+                                      # --selected only the picked projects are fingerprinted
+                                      # and the others keep their earlier entries
 
 The snapshot is a SHA-256 fingerprint of every harness file, grouped by level
 (user, desktop, each project). It holds no file content. Against it, --since last
@@ -577,7 +585,14 @@ def load_state() -> dict | None:
     return st
 
 
-def save_snapshot(scanned: set[str]) -> int:
+def write_state(st: dict) -> None:
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_FILE.with_name(STATE_FILE.name + ".tmp")
+    tmp.write_text(json.dumps(st, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    os.replace(tmp, STATE_FILE)
+
+
+def save_snapshot(scanned: set[str], picked: set[str] | None = None) -> int:
     st = load_state()
     if st is None:
         print(f"ERROR: {show(STATE_FILE)} is not valid JSON; fix or remove it, then run --record again")
@@ -585,19 +600,227 @@ def save_snapshot(scanned: set[str]) -> int:
     # Every scanned level goes in, also one without harness files (a project known only by its memory folder),
     # so that the next --since last doesn't report it as a new project again.
     levels = {k: dict(sorted(SEEN.get(k, {}).items())) for k in sorted(set(SEEN) | scanned)}
+    kept = 0
+    if picked is not None:
+        # Projects the user didn't pick were not read: keep their earlier fingerprints, so the next run that
+        # picks one compares it with the last time it was scanned. A picked project that is gone drops out.
+        snap = st.get("snapshot")
+        old = snap.get("levels") if isinstance(snap, dict) else None
+        now = {level_key(k) for k in levels}
+        for k, v in (old if isinstance(old, dict) else {}).items():
+            lk = level_key(k)
+            if k not in ("user", "desktop") and lk not in now and lk not in picked and isinstance(v, dict):
+                levels[k] = v
+                kept += 1
+        levels = dict(sorted(levels.items()))
     st["snapshot"] = {"recorded": datetime.now().isoformat(timespec="minutes"), "levels": levels}
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STATE_FILE.with_name(STATE_FILE.name + ".tmp")
-    tmp.write_text(json.dumps(st, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-    os.replace(tmp, STATE_FILE)
+    write_state(st)
     files = sum(len(v) for v in levels.values())
-    projects = sum(1 for k in levels if k not in ("user", "desktop"))
-    print(f"Recorded a snapshot of {files} harness files (user level, Claude Desktop, {projects} projects) "
+    projects = sum(1 for k in levels if k not in ("user", "desktop")) - kept
+    extra = f"; {kept} projects not picked keep their earlier fingerprints" if picked is not None else ""
+    print(f"Recorded a snapshot of {files} harness files (user level, Claude Desktop, {projects} projects{extra}) "
           f"in {show(STATE_FILE)}")
     return 0
 
 
-def print_changes(when: str, scanned: set[str], full: bool) -> None:
+# ---------- the projects to scan: listed first, picked by the user, saved ----------
+
+def discover(cfg: dict, extra: str | None = None) -> tuple[dict[str, str], dict[str, str], int]:
+    """Project candidates: norm(path) -> display path, norm(path) -> where it was found, and the number of
+    project entries in ~/.claude.json. Reads paths only."""
+    candidates: dict[str, str] = {}
+    origin: dict[str, str] = {}
+
+    def add(p: str, src: str) -> None:
+        k = norm(p)
+        if k not in candidates:
+            candidates[k] = show(os.path.abspath(os.path.expanduser(p)))
+            origin[k] = src
+
+    cj = load_json(CLAUDE_JSON)
+    cj_count = 0
+    if isinstance(cj, dict) and "__error__" not in cj:
+        for p in (cj.get("projects") or {}):
+            cj_count += 1
+            add(p, "claude.json")
+    for p in cfg.get("extra_projects", []):
+        add(p, "config extra_projects")
+    for parent in cfg.get("scan_parents", []):
+        pp = Path(parent).expanduser()
+        if pp.is_dir():
+            for child in sorted(pp.iterdir()):
+                if child.is_dir() and any((child / m).exists() for m in MARKERS):
+                    add(str(child), f"config scan_parents {show(pp)}")
+    if extra:
+        add(extra, "--project")
+    return candidates, origin, cj_count
+
+
+def memory_dirs() -> dict[str, Path]:
+    proj_root = CONFIG_DIR / "projects"
+    return {d.name.lower(): d for d in proj_root.iterdir() if d.is_dir()} if proj_root.is_dir() else {}
+
+
+def has_harness(root: Path, mem_dir: Path | None) -> bool:
+    """Whether the inventory would list anything for this folder. Looks at names only; reads no file."""
+    if any((root / f).exists() for f in ROOT_FILES + [".claude", ".mcp.json"]):
+        return True
+    if any((root / d).is_dir() for d, _ in MIRRORS):
+        return True
+    if mem_dir is not None and (mem_dir / "memory").is_dir():
+        return True
+    return bool(nested_instruction_files(root))
+
+
+def offered_projects(cfg: dict) -> tuple[list[str], list[str], list[str], list[str]]:
+    """The projects the user can pick, in the inventory's order, and the excluded, vanished and empty ones."""
+    candidates, _, _ = discover(cfg)
+    excludes = [e.lower().replace("\\", "/") for e in cfg.get("exclude", DEFAULT_EXCLUDE)]
+    mem = memory_dirs()
+    user_keys = {norm(HOME), norm(CONFIG_DIR)}
+    offered, excluded, gone, empty = [], [], [], []
+    for k in sorted(candidates, key=lambda x: candidates[x].lower()):
+        disp = candidates[k]
+        if k in user_keys:
+            continue
+        rule = next((e for e in excludes if fnmatch.fnmatch(disp.lower(), e)), None)
+        if rule:
+            excluded.append(f"{disp} (matches {rule})")
+        elif not os.path.isdir(disp):
+            gone.append(disp)
+        elif has_harness(Path(disp), mem.get(encode_project(disp))):
+            offered.append(disp)
+        else:
+            empty.append(disp)
+    return offered, excluded, gone, empty
+
+
+def load_selection() -> dict | None:
+    """The projects picked at the start of the last harness-sync run, {"recorded", "projects"}, or None."""
+    sel = (load_state() or {}).get("selection")
+    if isinstance(sel, dict) and isinstance(sel.get("projects"), list):
+        return sel
+    return None
+
+
+def picked_keys() -> set[str]:
+    sel = load_selection()
+    return {norm(p) for p in sel["projects"]} if sel else set()
+
+
+def labels(paths: list[str]) -> dict[str, str]:
+    """A short name per project: the folder name, with its parent folder where two share a name."""
+    base = {p: Path(p).name or p for p in paths}
+    counts = Counter(v.lower() for v in base.values())
+    return {p: f"{Path(p).parent.name}/{base[p]}" if counts[base[p].lower()] > 1 else base[p] for p in paths}
+
+
+def list_projects(as_json: bool) -> int:
+    st = load_state()
+    if st is None:
+        print(f"WARNING: {show(STATE_FILE)} is not valid JSON; the last pick can't be shown")
+        st = {}
+    offered, excluded, gone, empty = offered_projects(load_config())
+    sel = load_selection()
+    picked = {norm(p) for p in sel["projects"]} if sel else set()
+    snap = st.get("snapshot")
+    old = snap.get("levels") if isinstance(snap, dict) else None
+    known = {level_key(k) for k in old} if isinstance(old, dict) else None
+    names = labels(offered)
+    lost = [p for p in (sel["projects"] if sel else []) if norm(p) not in {norm(o) for o in offered}]
+    rows = [{"n": i, "label": names[p], "path": p, "picked": norm(p) in picked,
+             "never_scanned": known is not None and level_key(p) not in known}
+            for i, p in enumerate(offered, 1)]
+    if as_json:
+        print(json.dumps({"picked_before": sel.get("recorded") if sel else None, "projects": rows,
+                          "not_offered": {"excluded": excluded, "folder_gone": gone, "no_harness": empty,
+                                          "picked_before_not_found": lost}}, indent=1, ensure_ascii=False))
+        return 0
+    print("# Projects harness-sync can scan (folder names only; no harness file has been read)")
+    if sel:
+        print(f"Picked last time ({sel.get('recorded', '?')}): {len(picked)} project(s), marked [x]")
+    else:
+        print("No earlier pick saved: nothing is marked")
+    for r in rows:
+        note = " (never scanned)" if r["never_scanned"] else ""
+        print(f"{r['n']:>3}. [{'x' if r['picked'] else ' '}] {r['label']} | {r['path']}{note}")
+    print("\nNot offered:")
+    print("- excluded: " + ("; ".join(excluded) or "-"))
+    print("- folder gone: " + ("; ".join(gone) or "-"))
+    print("- no harness and no memory: " + ("; ".join(empty) or "-"))
+    if lost:
+        print("- picked last time, not found now: " + "; ".join(lost))
+    return 0
+
+
+def select_projects(tokens: list[str]) -> int:
+    st = load_state()
+    if st is None:
+        print(f"ERROR: {show(STATE_FILE)} is not valid JSON; fix or remove it, then pick again")
+        return 1
+    offered, *_ = offered_projects(load_config())
+    by_key = {norm(p): p for p in offered}
+    parts: list[str] = []
+    for t in tokens:  # "1,3,5" and "1 3 5" are numbers; anything else is one path (it may hold spaces)
+        parts += [x for x in re.split(r"[,\s]+", t.strip()) if x] if re.fullmatch(r"[\d,\s]+", t) else [t.strip()]
+    words = [x.lower() for x in parts]
+    if any(w in ("all", "none", "same") for w in words):
+        if len(parts) != 1:
+            print("ERROR: all, none and same stand alone; nothing saved")
+            return 2
+        if words[0] == "all":
+            chosen = list(offered)
+        elif words[0] == "none":
+            chosen = []
+        else:
+            sel = load_selection()
+            if not sel:
+                print("ERROR: there is no earlier pick to repeat; nothing saved")
+                return 2
+            chosen = [by_key[norm(p)] for p in sel["projects"] if norm(p) in by_key]
+    else:
+        chosen, bad = [], []
+        for x in parts:
+            if x.isdigit():
+                p = offered[int(x) - 1] if 1 <= int(x) <= len(offered) else None
+            else:
+                p = by_key.get(norm(x))
+            if p is None:
+                bad.append(x)
+            elif p not in chosen:
+                chosen.append(p)
+        if bad:
+            print("ERROR: not among the projects --list offers: " + "; ".join(bad) + ". Nothing saved")
+            return 2
+    chosen.sort(key=offered.index)
+    st["selection"] = {"recorded": datetime.now().isoformat(timespec="minutes"), "projects": chosen}
+    write_state(st)
+    print(f"Saved the pick in {show(STATE_FILE)}: {len(chosen)} of {len(offered)} projects")
+    for p in chosen:
+        print(f"- {p}")
+    return 0
+
+
+def show_selection() -> int:
+    st = load_state()
+    if st is None:
+        print(f"ERROR: {show(STATE_FILE)} is not valid JSON")
+        return 1
+    sel = load_selection()
+    if not sel and not st.get("last_run") and not st.get("snapshot"):
+        print("harness-sync has not run on this machine yet")
+        return 0
+    print(f"harness-sync last finished a run: {st.get('last_run') or 'not yet'}")
+    if not sel:
+        print("No projects picked yet: runs before the pick existed scanned every project")
+        return 0
+    print(f"Projects picked {sel.get('recorded', '?')}: {len(sel['projects'])}")
+    for p in sel["projects"]:
+        print(f"- {p}")
+    return 0
+
+
+def print_changes(when: str, scanned: set[str], full: bool, picked: set[str] | None = None) -> None:
     old = {level_key(k): v for k, v in (OLD_LEVELS or {}).items() if isinstance(v, dict)}
     deleted = []
     for lv in sorted(scanned):
@@ -618,9 +841,12 @@ def print_changes(when: str, scanned: set[str], full: bool) -> None:
     if full:
         now_keys = {level_key(lv) for lv in scanned}
         dropped = sorted(k for k, v in (OLD_LEVELS or {}).items()
-                         if k not in ("user", "desktop") and level_key(k) not in now_keys)
+                         if k not in ("user", "desktop") and level_key(k) not in now_keys
+                         and (picked is None or level_key(k) in picked))
         print("- in the snapshot but not scanned now (excluded, folder gone or harness removed): "
               + ("; ".join(dropped) or "-"))
+        if picked is not None:
+            print("- projects not picked for this run were not read, so they are not compared")
     else:
         print("- other projects were not scanned (--project), so they are not compared")
 
@@ -631,16 +857,46 @@ def main() -> int:
     ap.add_argument("--memories", action="store_true", help="list every memory's type, name and description")
     ap.add_argument("--since", help="'last' to compare with the last harness-sync snapshot, or YYYY-MM-DD to mark "
                                     "files modified on or after that date")
-    ap.add_argument("--record", action="store_true", help="scan everything quietly and save the snapshot to "
-                                                          "state.json (end of a harness-sync run)")
+    ap.add_argument("--record", action="store_true", help="scan quietly and save the snapshot to state.json (end of "
+                                                          "a harness-sync run); add --selected to scan the pick only")
+    ap.add_argument("--list", action="store_true", help="list the projects that can be scanned, numbered, with the "
+                                                        "last pick marked; reads folder names only")
+    ap.add_argument("--json", action="store_true", help="with --list: print it as JSON")
+    ap.add_argument("--select", nargs="+", metavar="PICK", help="save the projects to scan: numbers from --list, "
+                                                                "paths, or one of all, none, same")
+    ap.add_argument("--selected", action="store_true", help="scan only the projects saved with --select")
+    ap.add_argument("--show-selection", action="store_true", help="print the saved pick, and whether harness-sync "
+                                                                  "has run on this machine")
     args = ap.parse_args()
+
+    standalone = [n for n, v in (("--list", args.list), ("--select", args.select), ("--show-selection",
+                                                                                  args.show_selection)) if v]
+    if standalone:
+        others = args.project or args.since or args.memories or args.record or args.selected
+        if len(standalone) > 1 or others:
+            ap.error(f"{standalone[0]} takes no other option")
+        if args.json and not args.list:
+            ap.error("--json goes with --list")
+        if args.list:
+            return list_projects(args.json)
+        if args.select:
+            return select_projects(args.select)
+        return show_selection()
+    if args.json:
+        ap.error("--json goes with --list")
+    if args.selected:
+        if args.project:
+            ap.error("--selected and --project don't go together")
+        if not load_selection():
+            print("ERROR: no saved pick. Run --list, ask the user which projects to scan, then --select")
+            return 2
 
     if args.record:
         if args.project or args.since or args.memories:
-            ap.error("--record scans everything and takes no other option")
+            ap.error("--record takes no other option but --selected")
         with contextlib.redirect_stdout(io.StringIO()):
             scanned = scan(args)
-        return save_snapshot(scanned)
+        return save_snapshot(scanned, picked_keys() if args.selected else None)
 
     global SINCE, OLD_LEVELS, OLD_FILES
     when = "?"
@@ -667,7 +923,7 @@ def main() -> int:
 
     scanned = scan(args)
     if OLD_LEVELS is not None:
-        print_changes(when, scanned, full=not args.project)
+        print_changes(when, scanned, full=not args.project, picked=picked_keys() if args.selected else None)
     elif SINCE:
         print(f"\n{CHANGED_COUNT} listed files changed on or after {SINCE} (marked CHANGED)")
     return 0
@@ -678,35 +934,11 @@ def scan(args: argparse.Namespace) -> set[str]:
     scanned = {"user", "desktop"}
     cfg = load_config()
     excludes = [e.lower().replace("\\", "/") for e in cfg.get("exclude", DEFAULT_EXCLUDE)]
-
-    candidates: dict[str, str] = {}
-    origin: dict[str, str] = {}
-
-    def add(p: str, src: str) -> None:
-        k = norm(p)
-        if k not in candidates:
-            candidates[k] = show(os.path.abspath(os.path.expanduser(p)))
-            origin[k] = src
-
-    cj = load_json(CLAUDE_JSON)
-    cj_count = 0
-    if isinstance(cj, dict) and "__error__" not in cj:
-        for p in (cj.get("projects") or {}):
-            cj_count += 1
-            add(p, "claude.json")
-    for p in cfg.get("extra_projects", []):
-        add(p, "config extra_projects")
-    for parent in cfg.get("scan_parents", []):
-        pp = Path(parent).expanduser()
-        if pp.is_dir():
-            for child in sorted(pp.iterdir()):
-                if child.is_dir() and any((child / m).exists() for m in MARKERS):
-                    add(str(child), f"config scan_parents {show(pp)}")
-    if args.project:
-        add(args.project, "--project")
+    candidates, origin, cj_count = discover(cfg, args.project)
+    picked = picked_keys() if args.selected else None
 
     proj_root = CONFIG_DIR / "projects"
-    mem_dirs = {d.name.lower(): d for d in proj_root.iterdir() if d.is_dir()} if proj_root.is_dir() else {}
+    mem_dirs = memory_dirs()
     used_mem: set[str] = set()
 
     print(f"# Claude Code harness inventory ({datetime.now():%Y-%m-%d %H:%M})")
@@ -718,7 +950,7 @@ def scan(args: argparse.Namespace) -> set[str]:
     print_desktop()
 
     user_keys = {norm(HOME), norm(CONFIG_DIR)}
-    excluded, gone, empty = [], [], []
+    excluded, gone, empty, not_picked = [], [], [], []
     only = norm(args.project) if args.project else None
     for k in sorted(candidates, key=lambda x: candidates[x].lower()):
         disp = candidates[k]
@@ -736,6 +968,9 @@ def scan(args: argparse.Namespace) -> set[str]:
         if not os.path.isdir(disp):
             gone.append(disp)
             continue
+        if picked is not None and k not in picked:  # not read: folder names only, as --list does
+            (not_picked if has_harness(Path(disp), mem_dirs.get(enc)) else empty).append(disp)
+            continue
         shown = print_level("Project", Path(disp), Path(disp) / ".claude", False, mem_dirs.get(enc), args.memories)
         if shown:
             scanned.add(disp)
@@ -746,6 +981,11 @@ def scan(args: argparse.Namespace) -> set[str]:
     if only:
         return scanned
     print("\n## Not scanned")
+    if picked is not None:
+        print("- not picked for this run (not read): " + ("; ".join(not_picked) or "-"))
+        missing = [p for p in load_selection()["projects"] if norm(p) not in candidates]
+        if missing:
+            print("- picked, but no longer found: " + "; ".join(missing))
     print("- excluded: " + ("; ".join(excluded) or "-"))
     print("- folder gone: " + ("; ".join(gone) or "-"))
     print("- no harness and no memory: " + ("; ".join(empty) or "-"))

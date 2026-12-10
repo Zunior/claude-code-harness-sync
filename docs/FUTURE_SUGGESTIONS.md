@@ -19,6 +19,9 @@ decided.
 | 11 | Library flow, branch rules and releases                     | decided 2026-11-25; download built 2026-11-26  |
 | 12 | Security check of skills inside installed plugins           | idea                                           |
 | 13 | More secret formats and MCP checks                          | idea: list of 40 in SECURITY_PATTERNS.md       |
+| 14 | The checklist panel: open questions                         | idea                                           |
+| 15 | A docs-only refresh                                         | idea                                           |
+| 16 | Skill cards from marketplaces: open points                  | idea                                           |
 
 ## 1. Ask users about their biggest pain
 
@@ -205,3 +208,48 @@ scripts that set passwords, Azure Pipelines variables and Kubernetes Secret mani
 check doesn't cover yet; MCP02
 (allow rules for every tool of a server) is the one a configuration file can show. Open: which to add first,
 and whether to take a whole rule set from an open-source scanner instead of adding formats one by one.
+
+## 14. The checklist panel: open questions
+
+Raised on 2026-12-09, when the project pick and its panel were built (see "The project pick" in
+[CURRENT_SKILL.md](CURRENT_SKILL.md)).
+
+- **The maintainer machine.** There the skills load as personal skills through directory junctions and the
+  plugin isn't installed, so the panel never loads and the skills always fall back to the question dialog.
+  Loading only the plugin's `hooks/` (for example a `--plugin-dir` folder with the manifest and hooks but no
+  skills) would give the panel without loading the skills twice. Not tried yet.
+- **Narrow terminals.** A panel that opens without being asked is placed only in a terminal of about 144 columns
+  or more. A row above the prompt ("Pick projects: open") that the person presses would open it at any width.
+  Open: whether that is worth a second piece of UI, since the dialog fallback already works.
+- **Remembering the library answer.** The refresh's question starts with nothing ticked each time. It could start
+  with the sources allowed last time ticked, as harness-sync's pick does. Open: whether a standing yes to share is
+  wanted, or a new yes each time is safer.
+- **Declined practices.** A source the user doesn't allow in the refresh has its notes removed; a later
+  harness-sync run notes them again only when their files change. Open: whether "never share this project" should
+  be a saved setting instead.
+
+## 15. A docs-only refresh
+
+Raised on 2026-12-09. The refresh now stops when harness-sync has never run on the machine (the user's decision),
+so a scheduled cloud routine (item 6), which has no `~/.claude/harness-sync/`, would stop too. A `--docs-only`
+option that skips step 0 and step 4 (the practices harness-sync noted) and only re-verifies the library against
+the docs would let such a routine run. Open: whether the routine is still wanted.
+
+## 16. Skill cards from marketplaces: open points
+
+Raised on 2026-12-09, when the refresh started carding the skills of the team's marketplaces (see "The library"
+in [CURRENT_SKILL.md](CURRENT_SKILL.md)).
+
+- **Sources git can't fetch.** `library.py marketplaces` reads a plugin from the marketplace's copy, a git, GitHub
+  or git-subdir source, or the installed copy. An `npm` or `pip` source that isn't installed is reported as not
+  read. A pinned `sha` isn't checked out either: the fetch reads the tip of the source's `ref`. A marketplace
+  added from a folder or from a URL to a `marketplace.json` file isn't a git repository: its plugin list comes
+  from the user's copy, which may be behind.
+- **Cards reaching the shared library.** The refresh writes cards into the user's library folder. On the
+  maintainer's machine that is this repository's `library/`, so they are shared once committed to `main`; a
+  colleague's refresh keeps them in the local copy until item 11's flow pushes additions back.
+- **Public marketplaces.** Any marketplace other than Anthropic's own can be ticked as the team's, including a
+  public one. Open: whether cards should be limited to marketplaces whose source is on the team's own git host.
+- **Cards for skills the user can't install.** harness-sync shows no row for a card whose marketplace isn't added
+  on the machine, only a line at the report's end. Open: whether that line should say how to add the team's
+  marketplace (its URL is internal, so it can't come from the card).
