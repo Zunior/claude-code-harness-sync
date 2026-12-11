@@ -1,7 +1,7 @@
 # Harness Sync: current skill
 
-As of 2026-12-09 (project pick, library writes moved to the refresh, the checklist panel, and skill cards for the
-team's marketplaces; docs and changelog last checked up to 2.1.331).
+As of 2026-12-10 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
+team's marketplaces, and the `/company-plugins` skill; docs and changelog last checked up to 2.1.331).
 
 Harness Sync is a pair of Claude Code skills, published as the `harness` plugin in the team's dev catalog
 (`team-marketplace-dev`; commands `/harness:harness-sync` and `/harness:harness-library-refresh`; named
@@ -27,7 +27,7 @@ Out of scope:
   Claude Code's `/doctor prompt-audit` checks stale paths and contradictions inside a project.
 - Anything beyond improving existing harnesses.
 
-## The two skills
+## The skills
 
 | Skill                      | Does                                                                                     | Writes |
 |----------------------------|------------------------------------------------------------------------------------------|--------|
@@ -41,9 +41,9 @@ The skills and the library live in this repository, pushed on 2026-11-26 to `plu
 `develop`. Colleagues install the plugin from that catalog; their library is a local copy that each run syncs from
 `library/` on `main` (see "The library" below).
 
-On the maintainer's machine, `~/.claude/skills/harness-sync` and `~/.claude/skills/harness-library-refresh` are
-directory junctions to `skills/` here, so they load as personal skills; `library_dir` in
-`~/.claude/harness-sync/config.json` points to `library/` here, and `library_sync` is `false` so a sync never
+On the maintainer's machine, `~/.claude/skills/harness-sync`, `~/.claude/skills/harness-library-refresh` and
+`~/.claude/skills/company-plugins` are directory junctions to `skills/` here, so they load as personal skills;
+`library_dir` in `~/.claude/harness-sync/config.json` points to `library/` here, and `library_sync` is `false` so a sync never
 writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 
 | Path                                               | Contents                                                       | Shared later? |
@@ -56,7 +56,7 @@ writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 | `skills/harness-sync/library-source.json`          | where the shared library is: repository URL, branch, folder    | yes           |
 | `skills/harness-sync/security.py`                  | read-only security check of every harness; never prints values | yes           |
 | `skills/harness-library-refresh/SKILL.md`          | the refresh procedure                                          | yes           |
-| `hooks/hooks.json`, `hooks/checklist.tsx`          | the checklist panel (a plugin mod) both skills ask with        | yes           |
+| `hooks/hooks.json`, `hooks/checklist.tsx`          | the checklist panel (a plugin mod) the skills ask with         | yes           |
 | `types/index.d.ts`                                 | the panel's state contract, named in `plugin.json`             | yes           |
 | `tests/checklist.test.tsx`                         | the panel's tests (`claude plugin test .`)                     | yes           |
 | `library/`                                         | practices, `bundles/`, `skill-cards/`, generated `INDEX.md`    | yes           |
@@ -428,6 +428,20 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   Tested on the two team catalogs (current), two public ones whose copies were behind (one had renamed its
   plugins since; both read from the fresh copy, skills found inside the catalog's own folders), and a catalog
   that can't be fetched (falls back to the user's copy, with git's reason).
+- 2026-12-10: `/company-plugins`. `plugins.py` was tested on this machine and as a new colleague would run it
+  (an empty `CLAUDE_CONFIG_DIR` and a scratch project, deleted afterwards). Cases tested:
+  - the listing: the two team catalogs read as they are now; every plugin listed once, with its skills, agents and
+    hook events read from its own repository (about a minute in all); installed plugins with an update notice
+    when a newer version is out; the working copy noted;
+  - catalogs: a stable catalog that can't be read (no dev build offered, the login steps printed), and the catalog
+    declared for teammates by a project install;
+  - installs: a stable plugin for the project and a dev-only plugin for the user alone in that project, a plugin
+    already installed, a plugin whose other build is installed here (skipped), both builds asked for, a plugin
+    not in the catalog (failed, with the steps by hand), a project install from the home folder (refused);
+  - no `claude` command on PATH (the `/plugin` steps instead).
+
+  The panel opened twice in VS Code and came back "closed" both times; no install has gone through the panel
+  yet. Not tested yet: a colleague with no access to the repositories.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel, and the panel in a terminal (its round trip returned
   an answer in VS Code on 2026-12-09); a full run of either skill with the pick.

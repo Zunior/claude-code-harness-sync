@@ -58,8 +58,8 @@ You need read access to the `<project>` Azure DevOps project, git, and Python 3 
 | Path                     | Contents                                                                   |
 |--------------------------|----------------------------------------------------------------------------|
 | `.claude-plugin/`        | plugin manifest                                                            |
-| `skills/`                | the two skills, with their scripts (`inventory.py`, `changelog.py`, `library.py`, `security.py`) and `library-source.json` (where the shared library is) |
-| `hooks/`, `types/`, `tests/` | the checklist panel both skills ask with, its state contract and its tests |
+| `skills/`                | the three skills, with their scripts (`inventory.py`, `changelog.py`, `library.py`, `security.py`), `library-source.json` (where the shared library is) |
+| `hooks/`, `types/`, `tests/` | the checklist panel the skills ask with, its state contract and its tests |
 | `library/`               | the shareable practice library: one file per practice, `bundles/`, generated `INDEX.md` |
 | `docs/`                  | how the skills work today, the security check's patterns and sources, and ideas and open decisions for later |
 | `.claude/CLAUDE.md`      | instructions for working on this repository (not part of the plugin)      |

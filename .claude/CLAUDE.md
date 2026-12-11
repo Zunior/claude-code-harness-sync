@@ -1,13 +1,13 @@
 # Harness Sync plugin: working on this repository
 
-This repository is the harness-sync plugin: the two skills, the shareable practice library and their docs. Its
+This repository is the harness-sync plugin: its three skills, the shareable practice library and their docs. Its
 remote is `plugin.harness-sync` in the `<project>` Azure DevOps project, and the dev catalog
 `team-marketplace-dev` (repository `marketplace.team-dev`) lists it at `develop`.
 
 ## This copy is live
-- `~/.claude/skills/harness-sync` and `~/.claude/skills/harness-library-refresh` are directory junctions to
-  `skills/` here, so an edit here changes the skills in every session at once. Don't also install the plugin on
-  this machine, or the skills load twice.
+- `~/.claude/skills/harness-sync`, `~/.claude/skills/harness-library-refresh` and
+  `~/.claude/skills/company-plugins` are directory junctions to `skills/` here, so an edit here changes the skills
+  in every session at once. Don't also install the plugin on this machine, or the skills load twice.
 - `library_dir` in `~/.claude/harness-sync/config.json` points to `library/` here, and `library_sync` is `false`
   there, so `library.py sync` never writes into this working copy.
 
