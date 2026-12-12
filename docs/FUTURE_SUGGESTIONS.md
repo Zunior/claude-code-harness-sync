@@ -22,6 +22,8 @@ decided.
 | 14 | The checklist panel: open questions                         | idea                                           |
 | 15 | A docs-only refresh                                         | idea                                           |
 | 16 | Skill cards from marketplaces: open points                  | idea                                           |
+| 18 | Guardrail coverage: next steps                              | idea; secret-file practice drafted (item 19)   |
+| 19 | Advanced practices: a tier, not a second skill              | decided 2026-12-12; three entries drafted      |
 
 ## 1. Ask users about their biggest pain
 
@@ -266,4 +268,33 @@ Raised on 2026-12-12, with the guardrail coverage check (`security.py`, SECURITY
   secret names). Open: how deep is still "shallow".
 - **The library.** `block-credential-printing-hook` covers shell commands only. A practice for secret files
   (`Read(...)` deny rules for `.env` and key files, which also stop `cat` of them in Bash) would give the
-  `guardrail-missing` fix a library form.
+  `guardrail-missing` fix a library form. Drafted on 2026-12-12 as `deny-secret-file-reads` (section 19). The docs
+  back the `cat` part only partly: in Bash, the rules cover the file commands Claude Code recognises, and other
+  commands can still read a denied file.
+
+## 19. Advanced practices: a tier, not a second skill
+
+Raised and decided on 2026-12-12, after a study of harness-engineering sources (OpenAI's harness engineering post,
+Böckeler on martinfowler.com, Anthropic's articles on long-running agents and harness design, OWASP's agentic
+guidance). Not built yet.
+
+- **Decision.** Practices for advanced harness techniques go into the same library and the same `harness-sync` run,
+  not into a separate `harness-sync-advanced` skill. A second skill would copy most of the flow (project pick,
+  inventory, report, confirm, apply, record, harvest), compete with `harness-sync` for the same requests, and share
+  its `state.json` and `decisions.jsonl`. `applies-when` already keeps a practice quiet until a harness shows its
+  signal.
+- **To build.** A `tier` field in the entry format (`baseline`, the default, or `advanced`), checked by
+  `library.py check` and shown in `INDEX.md`; `level` can't carry it, because it says where a practice belongs. An
+  `--advanced` flag for `harness-sync`: without it, the advanced practices that apply are counted in one line at the
+  end of the report; with it, they are proposed like the others. `harness-library-refresh` re-verifies them like
+  every entry. When built, update CURRENT_SKILL.md and the feedback document.
+- **Scope.** Harness files only. Platform work the same sources describe stays out: CI security gates, telemetry
+  collectors and dashboards, sandbox VMs, agent identities, regulation. Only that would justify a separate skill,
+  with its own inputs (CI configuration, infrastructure) and audience (a platform team).
+- **First entries** (drafted 2026-12-12, verified against 2.1.346): `turn-repeated-corrections-into-checks`
+  (advanced: the steering loop), `claude-md-as-a-map` (advanced: a short CLAUDE.md that points to rules, skills and
+  docs) and `deny-secret-file-reads` (baseline: the library form of section 18's `guardrail-missing` fix). Until
+  `tier` exists they are ordinary entries, and harness-sync proposes them in normal runs.
+- **Candidates for later**, each to be checked against the docs first: turn and budget limits on headless runs,
+  PostToolUse checks (lint, typecheck) after edits, a progress file and feature list for long-running work, an
+  evaluator with a written rubric, eval suites for shared skills, and telemetry export without prompt content.
