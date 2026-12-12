@@ -203,8 +203,11 @@ CHECKS: dict[str, tuple[str, str, str]] = {
         "Add the missing guard: in the project's `.claude/settings.json`, committed so teammates get it too, or in "
         "`~/.claude/settings.json` for all your projects. Printing secrets: a PreToolUse hook on Bash and PowerShell "
         "that blocks commands printing secrets (library practice block-credential-printing-hook). Reading secret "
-        "files: deny rules such as `Read(./.env)`, `Read(./.env.*)` and `Read(./secrets/**)`, plus the key files the "
-        "project keeps; they also stop `cat` of those files, not a script that opens them itself. Commands that can't "
+        "files: deny rules such as `Read(**/.env)` (a `./` rule covers only the folder Claude starts in, not a "
+        "`.env` deeper down), the project's other env files by name, such as `Read(**/.env.local)` (`**/.env.*` "
+        "would also block `.env.example`), and `Read(./secrets/**)`, plus the key files the project keeps (library "
+        "practice deny-secret-file-reads); they also stop `cat` of those files, not a script that opens them itself. "
+        "Commands that can't "
         "be undone: a hook (block-destructive-git-hook) or ask or deny rules for `git push --force`, `git reset "
         "--hard` and `rm -rf`. Give every guard hook `\"onFailure\": \"block\"` (guard-hooks-fail-closed)."),
     "guardrail-weak": (
