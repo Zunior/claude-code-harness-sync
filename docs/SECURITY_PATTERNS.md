@@ -1,11 +1,11 @@
 # Security check: patterns and sources
 
-As of 2026-11-26. This page covers the sources `skills/harness-sync/security.py` follows beyond OWASP's LLM and
-Agentic lists, the secret formats it recognises today, and 40 formats and checks to add later. How a run uses
-the check is in [CURRENT_SKILL.md](CURRENT_SKILL.md#security-check).
+As of 2026-12-12. This page covers the sources `skills/harness-sync/security.py` follows beyond OWASP's LLM and
+Agentic lists, the secret formats it recognises today, 40 formats and checks to add later, and the guardrail
+coverage check. How a run uses the check is in [CURRENT_SKILL.md](CURRENT_SKILL.md#security-check).
 
 The first version named its findings after the OWASP Top 10 for LLM Applications and the OWASP Top 10 for Agentic
-Applications 2026. Four more sources were added on the same day:
+Applications 2026. Four more sources were added on the same day, and a fifth on 2026-12-12:
 
 | # | Pattern                                    | What it adds                                         | Built as                                                       |
 |---|--------------------------------------------|------------------------------------------------------|----------------------------------------------------------------|
@@ -13,6 +13,7 @@ Applications 2026. Four more sources were added on the same day:
 | 2 | OWASP MCP Top 10 and the MCP security guides | risk names for MCP findings; a tool-poisoning check | labels in the script; tool poisoning is Claude's check         |
 | 3 | CWE                                        | a weakness type on every finding                     | a label on every finding                                       |
 | 4 | More secret formats                        | 32 more formats (Azure, Microsoft, Google Cloud, build tools, registries and databases first, chosen with a survey of the team's repositories), wider matching for secret names, connection URLs, PGP keys and Slack tokens, and credential files found by name | patterns in the script |
+| 5 | Guardrail coverage (OWASP AI agent cheat sheets, the OpenSSF Scorecard method) | a warning for each place with no guard against printing secrets, reading secret files or commands that can't be undone, and for each guard wired so it may not run | script checks `guardrail-missing` and `guardrail-weak`; Claude opens the guard hooks the script can't judge by name |
 
 ## 1. The lethal trifecta and the Agents Rule of Two
 
@@ -92,6 +93,7 @@ report shows it only in each row's folded details.
 | `hook-eval`                                                                                                                                 | CWE-95 Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection') |
 | `third-party-plugins`                                                                                                                       | CWE-1357 Reliance on Insufficiently Trustworthy Component                                |
 | `rule-of-two`                                                                                                                               | CWE-1427; CWE-200 Exposure of Sensitive Information to an Unauthorized Actor             |
+| `guardrail-missing`, `guardrail-weak`                                                                                                       | one entry per gap the finding lists, see [section 5](#cwe-and-risk-names)                |
 
 CWE 5.0 renamed CWE-356 on 2026-10-28. Its old name was "Product UI does not Warn User of Unsafe Actions".
 
@@ -288,6 +290,125 @@ The **Kind** column says how sure a match is:
 4. Move the row from "40 to add later" to "Known formats today", and update the list in
    [CURRENT_SKILL.md](CURRENT_SKILL.md#security-check).
 
+## 5. Guardrail coverage
+
+Sections 1 to 4 look for what is wrong in a harness. This section looks for what is missing: a place where nothing
+stops Claude from printing a secret, opening a secret file or running a command that can't be undone. It was added
+on 2026-12-12, after a review listed a project's secret guard without noticing that it covered shell commands but
+not the Read tool.
+
+The check stays shallow on purpose. It reads the same harness files as the rest of `security.py` (settings, hook
+wiring, the names of hook scripts, deny and ask rules, instructions) and looks at file names near the top of each
+project. It never reads project files and never tests what a guard really blocks. It says whether a guard is there
+and whether it is wired so it can run.
+
+### Sources
+
+- **OWASP AI Agent Security Cheat Sheet**, section 1 "Tool Security & Least Privilege" and its part on coding
+  agents' pre-execution hooks: enforce authorization in the component that runs the tool, outside the agent's
+  context; let such hooks fail closed; require explicit approval for high-impact or irreversible actions. Its
+  example blocks `*.env`, `*.key`, `*.pem` and `*secret*` files. It also warns that "a hook only sees what the agent
+  sends through it. It does not replace least privilege."
+- **OWASP Secure Coding with AI Cheat Sheet:** keep `.env`, `*.pem` and `*.key` out of the agent's context;
+  restrict which commands the agent can run; deploy a pre-execution hook that fails closed through managed
+  settings; don't rely on per-action approval prompts as the main control.
+- **OpenSSF Scorecard,** for its method, not its checks: a fixed list of automated checks over a repository's
+  settings, a risk level for each, heuristics that accept some false positives, and a statement of what each check
+  can't see. This section does the same for a harness.
+- **Claude Code docs:** hooks (matchers, exit code 2, `onFailure`), permissions (what `Read` deny rules cover, ask
+  rules, the read-only commands that never ask), sandboxing.
+
+Neither cheat sheet covers scanning commits for secrets (a git pre-commit hook, or a guard that scans staged files
+before `git commit`), so that is left out here (see "Not checked").
+
+### Why it matters in Claude Code
+
+- In Manual mode the file tools read anything inside the working directory without asking, and so do read-only
+  shell commands such as `cat` and `echo`. A project `.env` is one `cat .env` away from the conversation, its logs
+  and later summaries.
+- Auto mode is the starting mode of terminal and VS Code sessions. There a classifier, not a person, approves most
+  calls.
+- A line in CLAUDE.md asks. Only a hook, a deny rule or the sandbox enforces.
+
+### The three guards
+
+| Guard                          | Counted as present when                                                                                                                                                                                                                       | Missing means                                                                                                                          |
+|--------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| Printing secrets               | a PreToolUse hook on the shell tools whose script is named for secrets (`secret`, `credential`, `token`, `password`, `leak`, `sensitive`); deny rules for commands that print them (`printenv`, `env`, `cat .env`, secret-store reads); or, outside Windows, the sandbox switched on with credential files, variables or secret paths denied | Claude can run a command that puts a secret into the conversation                                                                      |
+| Reading secret files           | `Read(...)` deny rules for secret files (`.env`, keys and certificates, `secrets/`, `.ssh`, credential files), or a PreToolUse hook on the Read tool named for secrets. The sandbox doesn't count: it limits shell commands, not the Read tool | Claude's file tools open `.env` and key files without asking                                                                           |
+| Commands that can't be undone  | a PreToolUse hook on the shell tools named for destructive or dangerous commands (`dangerous`, `destructive`, `force`, `safe-git`); deny or ask rules for `git reset --hard`, `git push --force` (or every `git push`), `git clean -f`, `rm -rf`, `Remove-Item -Recurse` | only the permission mode stands between Claude and lost work: a prompt in Manual mode, the classifier in auto mode, nothing under a broad allow rule |
+
+Guards are collected from every place that loads them: the user level, the project's `settings.json` and
+`settings.local.json`, managed settings, and the command hooks of installed plugins that apply to the project. A
+guard at the user level covers every project. Matchers are read as Claude Code reads them: empty or `*` matches
+every tool, a plain list (`Bash|PowerShell`) is an exact list, anything else is a regular expression.
+
+A PreToolUse hook on the shell or Read tools whose name says nothing (`pre-tool-use.py`, `commit-check.py`) is
+listed as not recognised by its name, in the finding and in the summary of what each place has that ends the
+output. Claude opens it during the review and drops or narrows the finding when it does guard that kind.
+
+### Shallow analysis of the guards found
+
+| Weakness                                                                                                     | Why it matters                                                                                       |
+|--------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| Fails open: a command, HTTP or MCP-tool guard hook without `"onFailure": "block"`                            | a guard that crashes, times out or can't start lets the call through (library: `guard-hooks-fail-closed`) |
+| Misses a shell: on Windows, a guard matched to `Bash` only or `PowerShell` only                              | Claude uses both shells on Windows, and the other one passes unchecked                               |
+| Its script isn't there: the command points to a file that doesn't exist                                      | the guard never runs or, with `"onFailure": "block"`, blocks every call it matches                   |
+| Teammates get the wiring without the script: the settings file is committed and the script isn't             | for everyone else the hook can't start                                                               |
+| Not shared: in a repository pushed to a remote, the guard is only in personal settings (the user level, `settings.local.json`, a user-scope plugin) | it protects only you, and teammates who open the repository get no guard. Reported inside the place's `guardrail-missing` finding |
+| Asked but not enforced: the instructions say never to print credentials, and no guard backs it               | added to the place's `guardrail-missing` finding: text can't stop a command                           |
+
+### Severity
+
+As in Scorecard, each gap has a fixed level, raised by signs that a place handles secrets:
+
+- **Printing secrets or reading secret files missing:** Medium when the place shows signs of secrets, Low
+  otherwise.
+- **Commands that can't be undone missing:** Low.
+- **A weak guard** (fails open, misses a shell, its script missing or not committed): Medium. A guard that looks
+  present but may not run is worse than a known gap.
+- **Not shared:** Low.
+
+Signs that a place handles secrets, all taken from names or harness text:
+
+- secret files near the top of the project, two folders deep at most: `.env` and `.env.*` (not the examples),
+  `*.pem`, `*.key`, `*.pfx`, `*.p12`, `*.jks`, `*.keystore`, `credentials*.json`, `secrets.*`, a `secrets` folder;
+- a secret finding from section 4 in the place's own harness files;
+- settings `env` keys, or MCP `env` and `headers` keys (`.mcp.json` and the servers in `~/.claude.json`), named
+  like secrets, even when they hold `${VAR}` references;
+- instructions that mention credentials, tokens, passwords or secret stores.
+
+Each place gets at most one `guardrail-missing` finding, listing what is missing and what isn't shared, and each
+weak guard gets one `guardrail-weak` finding.
+
+### CWE and risk names
+
+CWE-693 Protection Mechanism Failure would describe all of it, but CWE 5.0 marks that Pillar as discouraged for
+mapping and asks for a more specific entry. So each finding carries the entries for the gaps it lists:
+
+| Gap                                          | CWE                                                                                       |
+|----------------------------------------------|-------------------------------------------------------------------------------------------|
+| printing secrets                             | CWE-532 Insertion of Sensitive Information into Log File (the conversation works as a log) |
+| reading secret files                         | CWE-200 Exposure of Sensitive Information to an Unauthorized Actor                        |
+| commands that can't be undone                | CWE-356 Missing User Interaction for Potentially Unsafe Action                            |
+| fails open, script missing or not committed  | CWE-636 Not Failing Securely                                                              |
+| misses a shell                               | CWE-424 Improper Protection of Alternate Path                                             |
+
+CWE 5.0 renamed CWE-636 on 2026-10-28. Its old name was "Not Failing Securely ('Failing Open')".
+
+Risk names: LLM Sensitive Information Disclosure and Excessive Agency; Agentic ASI02 Tool Misuse and Exploitation
+and ASI03 Identity and Privilege Abuse.
+
+### Not checked
+
+- What a guard really blocks: its patterns, whether they know the project's own secret names and tools, and
+  whether its tests pass.
+- Commit scanning: a git pre-commit hook or a guard that scans staged files before `git commit`. Neither cheat sheet
+  asks for it, and a git hook lives outside the Claude harness.
+- Commands Claude runs in other repositories, and file types a project's own scanner skips.
+- Plugin hook modules (`modules` in a plugin's `hooks.json`): a script can't see what they refuse.
+- Guards that live outside Claude Code (a secrets manager that never writes files, an endpoint agent).
+
 ## Sources
 
 - OWASP Top 10 for LLM Applications: https://genai.owasp.org/llm-top-10/
@@ -300,4 +421,11 @@ The **Kind** column says how sure a match is:
 - CWE (MITRE): https://cwe.mitre.org/
 - Claude Code security, permissions and MCP: https://code.claude.com/docs/en/security,
   https://code.claude.com/docs/en/permissions, https://code.claude.com/docs/en/mcp
+- Claude Code hooks and sandboxing: https://code.claude.com/docs/en/hooks, https://code.claude.com/docs/en/sandboxing
+- OWASP AI Agent Security Cheat Sheet:
+  https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- OWASP Secure Coding with AI Cheat Sheet:
+  https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html
+- OpenSSF Scorecard and its checks: https://github.com/ossf/scorecard,
+  https://github.com/ossf/scorecard/blob/main/docs/checks.md
 - gitleaks, an open-source secret scanner whose rule set lists many token formats: https://github.com/gitleaks/gitleaks

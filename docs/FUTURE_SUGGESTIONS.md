@@ -253,3 +253,17 @@ in [CURRENT_SKILL.md](CURRENT_SKILL.md)).
 - **Cards for skills the user can't install.** harness-sync shows no row for a card whose marketplace isn't added
   on the machine, only a line at the report's end. Open: whether that line should say how to add the team's
   marketplace (its URL is internal, so it can't come from the card).
+
+## 18. Guardrail coverage: next steps
+
+Raised on 2026-12-12, with the guardrail coverage check (`security.py`, SECURITY_PATTERNS.md section 5). Not built:
+
+- **Commit scanning.** Whether harness-sync should also warn when a project has no secret scan before commits (a
+  git pre-commit hook, or a guard that scans staged files before `git commit`). Neither OWASP cheat sheet asks for
+  it, and a git hook lives outside the Claude harness. Open: is it in this plugin's scope?
+- **What a guard blocks.** The check judges guard hooks by their names. A next step could read a guard's script for
+  the patterns it blocks, or run its tests, and say what it misses (the Read tool, `printenv`, the project's own
+  secret names). Open: how deep is still "shallow".
+- **The library.** `block-credential-printing-hook` covers shell commands only. A practice for secret files
+  (`Read(...)` deny rules for `.env` and key files, which also stop `cat` of them in Bash) would give the
+  `guardrail-missing` fix a library form.

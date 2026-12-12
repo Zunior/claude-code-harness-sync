@@ -6,7 +6,9 @@ that let Claude act without asking, MCP servers that are unpinned or reached ove
 and run code or feed outside text into every session, and instructions that tell Claude to obey outside content.
 It also adds up what each project lets Claude do without asking: reading text others wrote, reaching private
 data, and sending data out or changing things. All three together is the "lethal trifecta" that Meta's Agents
-Rule of Two warns against.
+Rule of Two warns against. And it warns where no guard stops Claude from printing secrets, reading secret files or
+running commands that can't be undone, and where a guard is wired so it may not run (judged from settings and the
+names of hook scripts, never from project files: docs/SECURITY_PATTERNS.md, section 5).
 Each finding has a severity, where it is (file and line, or a settings key), why it matters in plain words, how
 to fix it, the risk names it maps to in OWASP's Top 10 lists (LLM Applications, Agentic Applications, MCP), and
 its CWE weakness type. Claude reviews every finding and adds what a script can't judge (SKILL.md, step 5).
@@ -56,6 +58,12 @@ SOURCES = [
     "Agents Rule of Two (Meta): https://ai.meta.com/blog/practical-ai-agent-security/",
     "The lethal trifecta (Simon Willison): https://simonwillison.net/2025/Nov/2/new-prompt-injection-papers/",
     "CWE weakness types (MITRE): https://cwe.mitre.org/",
+    "OWASP AI Agent Security Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/"
+    "AI_Agent_Security_Cheat_Sheet.html",
+    "OWASP Secure Coding with AI Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/"
+    "Secure_Coding_with_AI_Cheat_Sheet.html",
+    "OpenSSF Scorecard (its method of fixed checks with risk levels): https://github.com/ossf/scorecard",
+    "Claude Code hooks: https://code.claude.com/docs/en/hooks",
 ]
 
 # check id -> (risk names, why in plain words, fix)
@@ -185,6 +193,30 @@ CHECKS: dict[str, tuple[str, str, str]] = {
         "Take one of the three off the automatic list, usually the one that sends data out, so Claude asks you "
         "first: remove that allow rule, or narrow it to the sites and tools you need. Running the work in the "
         "sandbox (`/sandbox`) with network access limited to known sites also breaks the chain."),
+    "guardrail-missing": (
+        "LLM: Sensitive Information Disclosure, Excessive Agency; Agentic: ASI02 Tool Misuse and Exploitation, "
+        "ASI03 Identity and Privilege Abuse",
+        "Nothing here stops Claude from doing what the finding lists. A line in CLAUDE.md can ask; only a hook, a "
+        "deny rule or the sandbox can stop a command. Claude's file tools and read-only commands such as `cat` read "
+        "files inside the project without asking, and in auto mode a classifier, not you, approves most other "
+        "commands.",
+        "Add the missing guard: in the project's `.claude/settings.json`, committed so teammates get it too, or in "
+        "`~/.claude/settings.json` for all your projects. Printing secrets: a PreToolUse hook on Bash and PowerShell "
+        "that blocks commands printing secrets (library practice block-credential-printing-hook). Reading secret "
+        "files: deny rules such as `Read(./.env)`, `Read(./.env.*)` and `Read(./secrets/**)`, plus the key files the "
+        "project keeps; they also stop `cat` of those files, not a script that opens them itself. Commands that can't "
+        "be undone: a hook (block-destructive-git-hook) or ask or deny rules for `git push --force`, `git reset "
+        "--hard` and `rm -rf`. Give every guard hook `\"onFailure\": \"block\"` (guard-hooks-fail-closed)."),
+    "guardrail-weak": (
+        "LLM: Sensitive Information Disclosure, Excessive Agency; Agentic: ASI02 Tool Misuse and Exploitation, "
+        "ASI03 Identity and Privilege Abuse",
+        "A guard is there, but it may not run or may not see every call. Without `onFailure: block` a hook that "
+        "crashes, times out or can't start lets the call through; on Windows a guard on one shell misses commands "
+        "run in the other; a hook whose script is missing, or not committed with the settings that run it, can't "
+        "start.",
+        "Give the hook `\"onFailure\": \"block\"` (library practice guard-hooks-fail-closed), match both shells with "
+        "`Bash|PowerShell`, and commit the script together with the settings that run it. Run the hook's tests "
+        "after the change."),
 }
 
 # check id -> CWE weakness types (https://cwe.mitre.org/), for readers who track findings by CWE
@@ -215,6 +247,11 @@ CWE: dict[str, str] = {
     "third-party-plugins": "CWE-1357 Reliance on Insufficiently Trustworthy Component",
     "rule-of-two": "CWE-1427 Improper Neutralization of Input Used for LLM Prompting; CWE-200 Exposure of "
                    "Sensitive Information to an Unauthorized Actor",
+    # Each guardrail finding carries only the entries for the gaps it lists (GUARD_CWE); these are the fallbacks.
+    "guardrail-missing": "CWE-532 Insertion of Sensitive Information into Log File; CWE-200 Exposure of Sensitive "
+                         "Information to an Unauthorized Actor; CWE-356 Missing User Interaction for Potentially "
+                         "Unsafe Action",
+    "guardrail-weak": "CWE-636 Not Failing Securely; CWE-424 Improper Protection of Alternate Path",
 }
 
 # ---------- patterns ----------
@@ -418,7 +455,8 @@ class Report:
         self.seen: set[tuple] = set()
         self.shared_cache: dict[str, str] = {}
 
-    def add(self, sev: str, check: str, level: str, path: Path | None, line: int | None, what: str) -> None:
+    def add(self, sev: str, check: str, level: str, path: Path | None, line: int | None, what: str,
+            cwe: str | None = None) -> None:
         key = (check, str(path), line, what)
         if key in self.seen:
             return
@@ -426,7 +464,7 @@ class Report:
         risks, why, fix = CHECKS[check]
         self.items.append({"severity": sev, "check": check, "level": level,
                            "file": inv.tilde(path) if path else None, "line": line, "what": what,
-                           "why": why, "fix": fix, "risks": risks, "cwe": CWE[check]})
+                           "why": why, "fix": fix, "risks": risks, "cwe": cwe or CWE[check]})
 
     def sharing(self, path: Path) -> str:
         """'pushed' (tracked in a repo with a remote), 'committed' (tracked, no remote) or 'local'."""
@@ -923,6 +961,418 @@ def scan_internal(rep: Report) -> None:
                     None, "marketplaces not from Anthropic: " + ", ".join(sorted(third)))
 
 
+# ---------- guardrail coverage (docs/SECURITY_PATTERNS.md, section 5) ----------
+
+GUARDS = {"output": "printing secrets", "files": "reading secret files", "undo": "commands that can't be undone"}
+GUARD_CWE = {"output": "CWE-532 Insertion of Sensitive Information into Log File",
+             "files": "CWE-200 Exposure of Sensitive Information to an Unauthorized Actor",
+             "undo": "CWE-356 Missing User Interaction for Potentially Unsafe Action",
+             "fails": "CWE-636 Not Failing Securely",
+             "shell": "CWE-424 Improper Protection of Alternate Path"}
+# Claude Code on Windows runs commands through both tools; elsewhere through Bash.
+SHELLS = ("Bash", "PowerShell") if os.name == "nt" else ("Bash",)
+# A guard hook is judged by its script's name (a prompt hook by its text). Claude opens the hooks this can't place.
+GUARD_SECRET = re.compile(r"(?i)secret|credential|passw|api[-_]?key|(?<![a-z])tokens?(?![a-z])|leak|sensitive|redact")
+GUARD_UNDO = re.compile(r"(?i)destruct|dangerous|danger|irreversible|(?<![a-z])force|safe[-_]?git|git[-_]?(?:guard|"
+                        r"safety)|reset[-_]?hard|rm[-_]?rf")
+SECRET_PATH = re.compile(r"(?i)\.env|secret|credential|passw|token|\.pem|\.key\b|\.pfx|\.p12|\.jks|keystore|\.kdbx|"
+                         r"id_(?:rsa|dsa|ecdsa|ed25519)|\.ssh|\.aws|\.azure|\.kube|\.gnupg|\.netrc|\.npmrc|\.pypirc|"
+                         r"\.git-credentials")
+PRINT_CMD = re.compile(r"(?i)printenv|(?<![\w.-])env(?![\w.-])|\benv:|keyvault|secretsmanager|git\s+credential|"
+                       r"secrets\s+versions|vault\s+(?:read|kv)|find-generic-password|\bop\s+read")
+READ_CMD = re.compile(r"(?i)\s*(?:cat|type|more|less|head|tail|get-content|gc)\b")
+UNDO_RULE = re.compile(r"(?i)^(?:bash|powershell)\(\s*(?:sudo\s+)?(?:rm\b|remove-item\b|del\b|rmdir\b|rd\b|format\b|"
+                       r"mkfs|git\s+(?:push|reset|clean|restore|branch\s+-D|checkout\s+(?:--\s+)?\.))")
+SCRIPT_EXT = r"\.(?:py|sh|bash|ps1|psm1|js|mjs|cjs|ts|rb|pl|bat|cmd)"
+SCRIPT_REF = re.compile(rf"\"([^\"]+?{SCRIPT_EXT})\"|'([^']+?{SCRIPT_EXT})'|([^\s\"']+?{SCRIPT_EXT})(?![\w.])", re.I)
+# Signs that a place handles secrets: file names near the top of a project (never read), and instruction text.
+SECRET_FILE = re.compile(r"(?i)^(?:\.env(?:\.(?!example|sample|template|dist|default|tpl)[\w.-]+)?|.+\.(?:pem|key|pfx|"
+                         r"p12|jks|keystore|kdbx)|credentials[\w.-]*\.json|secrets?\.(?:json|ya?ml|toml|env|properties|"
+                         r"txt|ini)|service[-_]?account[\w.-]*\.json)$")
+SECRET_TALK = re.compile(r"(?i)\b(?:credentials?|passwords?|secrets?|api[ -]?keys?|(?:access|api|auth|bearer|refresh|"
+                         r"personal access)[ -]?tokens?|key ?vault|secret manager|keychain)\b|\.env\b")
+NEVER_SHOW = re.compile(r"(?i)\b(?:never|don'?t|do not|avoid|no)\b[^.\n]{0,60}\b(?:print|echo|show|output|log|display|"
+                        r"reveal|expose|paste)")
+SCOPE_TEXT = {"user": "your user settings", "managed": "managed settings", "project": "project settings",
+              "local": "settings.local.json"}
+
+
+def matcher_covers(matcher: str | None, tool: str) -> bool:
+    """As Claude Code reads a matcher: empty or * matches all; letters, digits, _ - , | and spaces make an exact
+    list; anything else is a regular expression that may match anywhere in the tool name."""
+    m = (matcher or "").strip()
+    if m in ("", "*"):
+        return True
+    if re.fullmatch(r"[\w\s,|-]+", m):
+        return tool in {x.strip() for x in re.split(r"[|,]", m)}
+    try:
+        return re.search(m, tool) is not None
+    except re.error:
+        return False
+
+
+def hook_script(cmd: str, root: Path | None, plugin_root: Path | None) -> tuple[str, Path | None]:
+    """The script a hook command runs: its file name, and its path when it can be resolved here."""
+    m = SCRIPT_REF.search(cmd)
+    if not m:
+        return inv.shorten(redact(cmd), 50), None
+    ref = next(g for g in m.groups() if g)
+    name = re.split(r"[\\/]", ref)[-1]
+    for var, val in (("CLAUDE_PROJECT_DIR", root), ("CLAUDE_PLUGIN_ROOT", plugin_root)):
+        if val is not None:
+            ref = re.sub(rf"\$\{{{var}\}}|\${var}\b|%{var}%|\$env:{var}\b",
+                         lambda _m, v=val: str(v).replace("\\", "/"), ref)
+    if ref.startswith("~"):
+        ref = str(inv.HOME).replace("\\", "/") + ref[1:]
+    if "$" in ref or "%" in ref:
+        return name, None
+    p = Path(ref)
+    if not p.is_absolute():
+        if root is None:
+            return name, None
+        p = root / p
+    return name, p
+
+
+def load_settings(p: Path) -> dict:
+    d = inv.load_json(p) if p.is_file() else None
+    return d if isinstance(d, dict) and "__error__" not in d else {}
+
+
+def guards_in(d: dict, path: Path, scope: str, root: Path | None, plugin_root: Path | None = None,
+              where: str = "") -> tuple[list[dict], list[str]]:
+    """The guards one settings or hooks file adds: PreToolUse hooks named for a guard kind, deny rules (and ask rules
+    for commands that can't be undone) and the sandbox's credential rules. Also the PreToolUse hooks on the shell
+    or Read tools whose name says nothing about what they guard."""
+    where = where or SCOPE_TEXT.get(scope, scope)
+    guards: list[dict] = []
+    unknown: list[str] = []
+    for event, matcher, what, at in inv.hook_entries(d):
+        if event != "PreToolUse":
+            continue
+        shells = [t for t in ("Bash", "PowerShell") if matcher_covers(matcher, t)]
+        reads = matcher_covers(matcher, "Read")
+        if not shells and not reads:
+            continue
+        h = d["hooks"][event][at[0]]["hooks"][at[2]]
+        htype = h.get("type") or "command"
+        name, script = hook_script(what, root, plugin_root)
+        kinds: set[str] = set()
+        if GUARD_SECRET.search(name if htype != "prompt" and htype != "agent" else what):
+            kinds |= ({"output"} if shells else set()) | ({"files"} if reads else set())
+        if GUARD_UNDO.search(name if htype != "prompt" and htype != "agent" else what) and shells:
+            kinds.add("undo")
+        if not kinds:
+            unknown.append(f"{name} ({where})")
+            continue
+        guards.append({"kinds": kinds, "name": name, "where": where, "hook": True, "file": path, "scope": scope,
+                       "line": json_line(path, "hooks", event, *at) or line_of(path, name), "shells": shells,
+                       "fails_open": htype in ("command", "http", "mcp_tool") and h.get("onFailure") != "block",
+                       "script": script})
+    perms = d.get("permissions") if isinstance(d.get("permissions"), dict) else {}
+    for key in ("deny", "ask"):
+        rules = perms.get(key) if isinstance(perms.get(key), list) else []
+        for i, rule in enumerate(rules):
+            if not isinstance(rule, str):
+                continue
+            r = rule.strip()
+            kinds = set()
+            m = re.match(r"(?i)^(bash|powershell|read)\((.*)\)$", r)
+            if m and key == "deny":
+                tool, inner = m.group(1).lower(), m.group(2)
+                if tool == "read" and SECRET_PATH.search(inner):
+                    kinds.add("files")
+                elif tool != "read" and (PRINT_CMD.search(inner)
+                                         or (READ_CMD.match(inner) and SECRET_PATH.search(inner))):
+                    kinds.add("output")
+            if UNDO_RULE.match(r):
+                kinds.add("undo")
+            if kinds:
+                guards.append({"kinds": kinds, "name": f"{key} rule {inv.shorten(redact(r), 50)}", "where": where,
+                               "hook": False, "file": path, "scope": scope,
+                               "line": json_line(path, "permissions", key, i)})
+    sb = d.get("sandbox") if isinstance(d.get("sandbox"), dict) else {}
+    if os.name != "nt" and sb.get("enabled") is True:  # on Windows the sandbox needs WSL2
+        creds = sb.get("credentials") if isinstance(sb.get("credentials"), dict) else {}
+        fs = sb.get("filesystem") if isinstance(sb.get("filesystem"), dict) else {}
+        deny_read = fs.get("denyRead") if isinstance(fs.get("denyRead"), list) else []
+        if creds.get("files") or creds.get("envVars") or any(SECRET_PATH.search(str(x)) for x in deny_read):
+            guards.append({"kinds": {"output"}, "name": "the sandbox's credential rules", "where": where,
+                           "hook": False, "file": path, "scope": scope, "line": json_line(path, "sandbox")})
+    return guards, unknown
+
+
+def managed_files() -> list[Path]:
+    if os.name == "nt":
+        base = Path(os.environ.get("ProgramFiles") or r"C:\Program Files") / "ClaudeCode"
+    elif sys.platform == "darwin":
+        base = Path("/Library/Application Support/ClaudeCode")
+    else:
+        base = Path("/etc/claude-code")
+    drop = base / "managed-settings.d"
+    files = [base / "managed-settings.json"] + (sorted(drop.glob("*.json")) if drop.is_dir() else [])
+    return [f for f in files if f.is_file()]
+
+
+def plugin_hook_files(root: Path | None) -> list[tuple[str, str, Path, Path]]:
+    """(plugin id, install scope, hooks file, plugin folder) of the installed plugins that load for every project
+    (root None) or only in project `root`."""
+    data = inv.load_json(inv.CONFIG_DIR / "plugins" / "installed_plugins.json")
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    out = []
+    for pid, entries in plugins.items() if isinstance(plugins, dict) else []:
+        for e in entries if isinstance(entries, list) else []:
+            if not isinstance(e, dict) or not e.get("installPath"):
+                continue
+            everywhere = e.get("scope") in ("user", "managed")
+            if (root is None) != everywhere or (root is not None and inv.norm(e.get("projectPath") or "")
+                                                 != inv.norm(root)):
+                continue
+            folder = Path(e["installPath"])
+            if (folder / "hooks" / "hooks.json").is_file():
+                out.append((pid, str(e.get("scope")), folder / "hooks" / "hooks.json", folder))
+    return out
+
+
+def place_guards(root: Path | None, settings: list[dict]) -> tuple[list[dict], list[str], bool]:
+    """Guards of one place: the user level with managed settings and plugins installed for every project (root
+    None), or a project with its local settings and the plugins installed for it. `settings` (user, then project,
+    then local) decide which plugins are on. Also: whether a non-managed file there switches every hook off."""
+    files = [(p, "managed") for p in managed_files()] + [(inv.CONFIG_DIR / "settings.json", "user")] if root is None \
+        else [(root / ".claude" / "settings.json", "project"), (root / ".claude" / "settings.local.json", "local")]
+    guards: list[dict] = []
+    unknown: list[str] = []
+    hooks_off = False
+    for path, scope in files:
+        d = load_settings(path)
+        hooks_off = hooks_off or (scope != "managed" and d.get("disableAllHooks") is True)
+        g, u = guards_in(d, path, scope, root)
+        guards, unknown = guards + g, unknown + u
+    for pid, scope, hooks, folder in plugin_hook_files(root):
+        on = True
+        for d in settings:  # later files win: user, then project, then local
+            ep = d.get("enabledPlugins")
+            if isinstance(ep, dict) and pid in ep:
+                on = bool(ep[pid])
+        if on:
+            g, u = guards_in(load_settings(hooks), hooks, "plugin-" + scope, root, folder,
+                             f"plugin {pid.split('@')[0]}")
+            guards, unknown = guards + g, unknown + u
+    return guards, unknown, hooks_off
+
+
+def inside(p: Path, root: Path) -> bool:
+    try:
+        p.resolve().relative_to(root.resolve())
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def repo_pushed(root: Path) -> bool:
+    top = inv.git(root, "rev-parse", "--show-toplevel")
+    if top is None or top.returncode != 0:
+        return False
+    rem = inv.git(root, "remote")
+    return bool(rem and rem.returncode == 0 and rem.stdout.strip())
+
+
+def guard_shared(rep: Report, g: dict, root: Path) -> bool:
+    """Whether teammates who open the repository get this guard too."""
+    if g["scope"] in ("managed", "plugin-managed"):
+        return True
+    if g["scope"] == "project":
+        return rep.sharing(g["file"]) != "local"
+    if g["scope"] == "plugin-project":
+        p = root / ".claude" / "settings.json"
+        return p.is_file() and rep.sharing(p) != "local"
+    return False
+
+
+def secret_file_names(root: Path, depth: int = 2, limit: int = 5000) -> list[str]:
+    """Names of secret-looking files (and `secrets` folders) at most `depth` folders below the project root. Names
+    only: no file is opened."""
+    out: list[str] = []
+    seen = 0
+
+    def walk(folder: Path, d: int) -> None:
+        nonlocal seen
+        try:
+            entries = sorted(os.scandir(folder), key=lambda e: e.name.lower())
+        except OSError:
+            return
+        for e in entries:
+            seen += 1
+            if seen > limit:
+                return
+            rel = os.path.relpath(e.path, root).replace("\\", "/")
+            try:
+                is_dir = e.is_dir(follow_symlinks=False)
+            except OSError:
+                continue
+            if is_dir:
+                if e.name.lower() in ("secrets", ".secrets"):
+                    out.append(rel + "/")
+                elif d < depth and e.name not in SKIP_DIRS and not e.name.startswith(".git"):
+                    walk(Path(e.path), d + 1)
+            elif SECRET_FILE.match(e.name):
+                out.append(rel)
+
+    walk(root, 0)
+    return out
+
+
+def secret_key_names(root: Path | None) -> set[str]:
+    """Names of settings `env` keys and MCP `env` / `headers` keys that look like secrets, values never read."""
+    names: set[str] = set()
+
+    def keys(servers) -> None:
+        for s in servers.values() if isinstance(servers, dict) else []:
+            for field in ("env", "headers"):
+                if isinstance(s, dict) and isinstance(s.get(field), dict):
+                    names.update(k for k in s[field] if SECRET_NAME.search(k))
+
+    cj = inv.load_json(inv.CLAUDE_JSON)
+    cj = cj if isinstance(cj, dict) and "__error__" not in cj else {}
+    if root is None:
+        files = [inv.CONFIG_DIR / "settings.json"]
+        keys(cj.get("mcpServers"))
+    else:
+        files = [root / ".claude" / "settings.json", root / ".claude" / "settings.local.json"]
+        keys(load_settings(root / ".mcp.json").get("mcpServers"))
+        for proj, entry in (cj.get("projects") or {}).items() if isinstance(cj.get("projects"), dict) else []:
+            if inv.norm(proj) == inv.norm(root) and isinstance(entry, dict):
+                keys(entry.get("mcpServers"))
+    for f in files:
+        env = load_settings(f).get("env")
+        if isinstance(env, dict):
+            names.update(k for k in env if SECRET_NAME.search(k))
+    return names
+
+
+def secret_talk(root: Path | None) -> tuple[bool, bool]:
+    """Whether the place's instructions mention credentials, and whether they ask Claude never to show them."""
+    files = [inv.CONFIG_DIR / "CLAUDE.md"] + files_under(inv.CONFIG_DIR / "rules", "*.md") if root is None \
+        else [root / f for f in inv.ROOT_FILES] + files_under(root / ".claude" / "rules", "*.md")
+    mentions = asks = False
+    for f in files:
+        try:
+            if not f.is_file() or is_self(f) or f.stat().st_size > MAX_BYTES:
+                continue
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for ln in text.splitlines():
+            if SECRET_TALK.search(ln):
+                mentions = True
+                asks = asks or bool(NEVER_SHOW.search(ln))
+    return mentions, asks
+
+
+def check_guardrails(rep: Report, projects: list[Path]) -> list[dict]:
+    """One `guardrail-missing` finding per place that lacks a guard (or, in a repository pushed to a remote, has it
+    only in personal settings), one `guardrail-weak` finding per guard that may not run. Returns what each place
+    has, for the summary."""
+    user_d = load_settings(inv.CONFIG_DIR / "settings.json")
+    user_place = place_guards(None, [user_d])
+    coverage: list[dict] = []
+    for root in [None] + list(projects):
+        level = "user" if root is None else inv.show(root)
+        if root is None:
+            own, unknown, off = user_place
+            guards = own
+        else:
+            dicts = [user_d, load_settings(root / ".claude" / "settings.json"),
+                     load_settings(root / ".claude" / "settings.local.json")]
+            own, unknown, off = place_guards(root, dicts)
+            guards, unknown, off = user_place[0] + own, user_place[1] + unknown, user_place[2] or off
+        if off:  # disableAllHooks outside managed settings turns off every hook but the managed ones
+            guards = [g for g in guards if not g["hook"] or g["scope"] == "managed"]
+            own = [g for g in own if g in guards]
+
+        for g in own:
+            if not g["hook"]:
+                continue
+            reasons, cwes = [], []
+            if g["fails_open"]:
+                reasons.append("fails open: no \"onFailure\": \"block\", so a crash, a timeout or a missing "
+                               "interpreter lets the call through")
+                cwes.append(GUARD_CWE["fails"])
+            if g["kinds"] & {"output", "undo"}:
+                missed = [s for s in SHELLS if s not in g["shells"] and not any(
+                    o is not g and o["hook"] and o["kinds"] & g["kinds"] and s in o["shells"] for o in guards)]
+                if missed:
+                    reasons.append(f"misses the {' and '.join(missed)} tool: commands run there aren't checked")
+                    cwes.append(GUARD_CWE["shell"])
+            sp = g["script"]
+            if sp is not None and not sp.is_file():
+                reasons.append(f"its script {inv.tilde(sp)} isn't there, so the guard can't run")
+                cwes.append(GUARD_CWE["fails"])
+            elif (sp is not None and root is not None and g["scope"] == "project" and inside(sp, root)
+                  and rep.sharing(g["file"]) != "local" and rep.sharing(sp) == "local"):
+                reasons.append("its settings file is committed but its script isn't: for teammates the hook can't "
+                               "start")
+                cwes.append(GUARD_CWE["fails"])
+            if reasons:
+                kinds = ", ".join(GUARDS[k] for k in GUARDS if k in g["kinds"])
+                rep.add("medium", "guardrail-weak", level, g["file"], g["line"],
+                        f"{g['name']} ({g['where']}; guards against {kinds}): " + "; ".join(reasons),
+                        cwe="; ".join(dict.fromkeys(cwes)))
+
+        have = {k: [g for g in guards if k in g["kinds"]] for k in GUARDS}
+        missing = [k for k in GUARDS if not have[k]]
+        pushed = root is not None and repo_pushed(root)
+        personal = [k for k in GUARDS if have[k] and pushed and not any(guard_shared(rep, g, root) for g in have[k])]
+        coverage.append({"place": level, "pushed": pushed, "hooks_off": off,
+                         **{GUARDS[k]: [f"{g['name']} ({g['where']})" for g in have[k]] for k in GUARDS},
+                         "not_recognised": unknown})
+        if not missing and not personal:
+            continue
+        signs: list[str] = []
+        if root is not None:
+            names = secret_file_names(root)
+            if names:
+                signs.append("secret files by name: " + ", ".join(names[:3])
+                             + (f" and {len(names) - 3} more" if len(names) > 3 else ""))
+        n = sum(1 for f in rep.items if f["level"] == level and f["check"] in ("secret-in-file", "secret-in-config"))
+        if n:
+            signs.append(f"{n} secret finding{'s' if n > 1 else ''} in its harness")
+        keys = sorted(secret_key_names(root))
+        if keys:
+            signs.append("keys named like secrets: " + ", ".join(keys[:3]) + (" ..." if len(keys) > 3 else ""))
+        mentions, asks = secret_talk(root)
+        if mentions:
+            signs.append("its instructions mention credentials")
+        parts = []
+        if missing:
+            descs = []
+            for k in missing:
+                d = GUARDS[k]
+                if k == "output" and asks:
+                    d += " (the instructions ask Claude never to print them, but text can't stop a command)"
+                descs.append(d)
+            parts.append("no guard against " + "; ".join(descs) + ("" if root is None else
+                                                                   " (neither here nor in your user settings)"))
+        if personal:
+            parts.append("only in personal settings, so teammates who open this repository aren't covered: "
+                         + "; ".join(f"{GUARDS[k]} (" + ", ".join(f"{g['name']} in {g['where']}" for g in have[k][:2])
+                                     + ")" for k in personal))
+        if signs and set(missing) & {"output", "files"}:
+            parts.append("signs of secrets here: " + "; ".join(signs))
+        if off:
+            parts.append("hooks are switched off here (disableAllHooks), so no hook guard runs")
+        if unknown:
+            parts.append("PreToolUse hooks not recognised by their name: " + ", ".join(dict.fromkeys(unknown))
+                         + " (open them: they may guard one of these)")
+        sev = "medium" if signs and set(missing) & {"output", "files"} else "low"
+        anchor = next((p for p in ([inv.CONFIG_DIR / "settings.json"] if root is None else
+                                   [root / ".claude" / "settings.json", root / ".claude" / "settings.local.json"])
+                       if p.is_file()), None)
+        rep.add(sev, "guardrail-missing", level, anchor, None, " | ".join(parts),
+                cwe="; ".join(dict.fromkeys(GUARD_CWE[k] for k in GUARDS if k in missing or k in personal)))
+    return coverage
+
+
 def merge_secrets(items: list[dict]) -> list[dict]:
     """One finding per secret: a text match and a settings-key match on the same line become one, with the
     higher severity, the key's name and the kind of secret."""
@@ -1014,13 +1464,14 @@ def main() -> int:
         add_rule_of_two(rep, level, allow_reasons(user, deny, sandbox, "user") + user_items
                         + allow_reasons(proj, deny, sandbox, "project")
                         + item_reasons(rep.items, level, prefixes, "project"))
+    coverage = check_guardrails(rep, projects)
 
     items = sorted(merge_secrets(rep.items),
                    key=lambda f: (ORDER.index(f["severity"]), f["level"], f["file"] or "", f["line"] or 0))
     counts = {s: sum(1 for f in items if f["severity"] == s) for s in ORDER}
     if args.json:
         print(json.dumps({"checked": {"projects": len(projects)}, "counts": counts, "findings": items,
-                          "sources": SOURCES}, indent=2, ensure_ascii=False))
+                          "guardrails": coverage, "sources": SOURCES}, indent=2, ensure_ascii=False))
         return 0
     print(f"# Harness security check ({datetime.now():%Y-%m-%d %H:%M})")
     print(f"Checked: the user level, Claude Desktop and {len(projects)} project(s). Values are never shown.")
@@ -1033,6 +1484,14 @@ def main() -> int:
         print(f"    fix:   {f['fix']}")
         print(f"    risk:  {f['risks']}")
         print(f"    cwe:   {f['cwe']}")
+    print("\nGuardrails per place (judged from settings and hook names; a project also has the user level's):")
+    for c in coverage:
+        print(f"- {c['place']}" + (" (pushed to a remote)" if c["pushed"] else "")
+              + (" (hooks switched off)" if c["hooks_off"] else ""))
+        for k in GUARDS.values():
+            print(f"    {k}: " + ("; ".join(c[k]) if c[k] else "none"))
+        if c["not_recognised"]:
+            print("    not recognised by name: " + "; ".join(dict.fromkeys(c["not_recognised"])))
     print("\nSources: " + "; ".join(SOURCES))
     return 0
 

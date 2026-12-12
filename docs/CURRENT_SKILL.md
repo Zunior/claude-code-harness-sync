@@ -1,7 +1,8 @@
 # Harness Sync: current skill
 
-As of 2026-12-10 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
-team's marketplaces, and the `/company-plugins` skill; docs and changelog last checked up to 2.1.331).
+As of 2026-12-12 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
+team's marketplaces, the `/company-plugins` skill, and the guardrail coverage check; docs and changelog last
+checked up to 2.1.331).
 
 Harness Sync is a pair of Claude Code skills, published as the `harness` plugin in the team's dev catalog
 (`team-marketplace-dev`; commands `/harness:harness-sync` and `/harness:harness-library-refresh`; named
@@ -220,6 +221,20 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
   sandbox may block, a user-level secret Claude may never read). It is reported once at the user level when that
   level alone has all three. Rules that allow any command, and bypass mode, are reported on their own and left out.
   Based on Meta's Agents Rule of Two and Simon Willison's "lethal trifecta".
+- **Guardrail coverage** (added 2026-12-12): for the user level and each picked project, whether anything stops
+  Claude from printing secrets, reading secret files, and running commands that can't be undone. It counts
+  PreToolUse hooks by the name of their script and the tools they are matched to, deny rules (ask rules too for
+  commands that can't be undone), the sandbox's credential rules outside Windows, managed settings, and the hooks of
+  installed plugins. A project also has the user level's guards. Findings:
+  - `guardrail-missing`, one per place: the kinds with no guard; in a repository pushed to a remote, the kinds
+    guarded only in personal settings, so teammates aren't covered; hooks it couldn't place by name, for Claude to
+    open. Medium when a missing secret guard meets signs of secrets (secret files by name near the project root,
+    secret findings, keys named like secrets, instructions about credentials), otherwise Low.
+  - `guardrail-weak`, one per guard hook, Medium: it fails open (no `onFailure: block`), misses one of the two
+    shells on Windows, or its script is missing or not committed with the settings that run it.
+
+  The output ends with what each place has. It never reads project files and never tests what a guard blocks.
+  Based on OWASP's AI Agent Security and Secure Coding with AI cheat sheets and the OpenSSF Scorecard method.
 - **Where it looks:** CLAUDE.md files, rules, agents, commands, skills (instructions, frontmatter and supporting
   scripts), hooks, settings, `.mcp.json`, project memory, the `mcpServers` sections of `~/.claude.json` (nothing
   else in that file), and Claude Desktop's config. Not: project code, skills synced from claude.ai, the plugin's own
@@ -254,8 +269,8 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
     items read, Jira edited and the browser driven without asking.
   - Two false positives were dropped: secret names in a `gcloud` command and in a hook test.
   - A third, placeholders in a string with `\n` escapes, was fixed in the script during the run.
-- **Patterns and sources** in detail, the 43 secret formats recognised today
-  and 40 to add later:
+- **Patterns and sources** in detail, the 43 secret formats recognised today,
+  40 to add later, and the guardrail coverage check (section 5):
   [SECURITY_PATTERNS.md](SECURITY_PATTERNS.md).
 
 ## Change tracking
@@ -442,6 +457,15 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 
   The panel opened twice in VS Code and came back "closed" both times; no install has gone through the panel
   yet. Not tested yet: a colleague with no access to the repositories.
+- 2026-12-12: guardrail coverage in `security.py`. Tested on a scratch config and five scratch projects with
+  planted cases, all reported as expected: a guard script that is missing, one that isn't committed, a regex
+  matcher that misses PowerShell, a user-level guard failing open, `.env` and key files found by name (an example
+  file and a file three folders deep left out), a guard only in personal settings of a pushed repository,
+  `disableAllHooks`, a plugin's hook counted for its project, Low without signs of secrets. Then read-only on this
+  machine (3 picked projects, about 5 seconds): no secret guard at the user level; two projects with a shell guard
+  for secrets but nothing on reading secret files; destructive-git guards only in personal settings for two pushed
+  repositories; one hook left for Claude to open. No `guardrail-weak` finding: the guards here fail closed on both
+  shells.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel, and the panel in a terminal (its round trip returned
   an answer in VS Code on 2026-12-09); a full run of either skill with the pick.

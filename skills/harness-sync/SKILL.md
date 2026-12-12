@@ -259,7 +259,11 @@ what the allow rules, hooks and readable secrets let Claude do without asking: r
 private data, and send data out or change things. All three together let one hidden instruction in a page,
 ticket or email turn into a data leak (the "lethal trifecta"; Meta's Agents Rule of Two: at most two of the
 three without a person approving). Rules that allow any command or bypass mode are reported on their own and left
-out of it. For each finding:
+out of it. Two findings are about guards: `guardrail-missing`, once per place where nothing stops Claude from
+printing secrets, reading secret files or running commands that can't be undone (or, in a repository pushed to a
+remote, where that guard is only in personal settings), and `guardrail-weak`, once per guard hook that may not run
+(it fails open, misses a shell, or its script is missing or not committed). Both are judged from settings and the
+names of hook scripts, never from project files; the output ends with what each place has. For each finding:
 
 - Confirm it by reading the line yourself. Drop false positives (an example in documentation, a test's fake
   value, a placeholder, a secret's name rather than its value) with one line each in the report's security
@@ -270,14 +274,21 @@ out of it. For each finding:
   hold, at High when none rests on a guess; otherwise drop it with one line. The fix the user sees names the one
   rule to change, usually the one that sends data out, in plain words ("Claude will ask before it edits a Jira
   issue").
+- A `guardrail-missing` finding that lists hooks "not recognised by their name": open those scripts and read what
+  they block. When one guards a listed kind for the tools it is matched to, drop that kind with one line. A CLAUDE.md
+  line that asks for the same never counts: text can't stop a command. The fix names the smallest guard and where it
+  goes: the project's committed `.claude/settings.json` for a repository others use, `~/.claude/settings.json` for
+  all the user's projects. Library practices block-credential-printing-hook, block-destructive-git-hook and
+  guard-hooks-fail-closed hold the forms.
 - Look further where the script can't judge, with the same risk names: instructions or memories that tell
   Claude to act on outside content (Prompt Injection; ASI01 Agent Goal Hijack, ASI06 Memory & Context Poisoning);
   MCP servers, plugins or marketplaces from sources the user may not trust (Supply Chain; ASI04; MCP04 Software
   Supply Chain Attacks & Dependency Tampering); tool descriptions of the MCP servers connected in this session
   that tell Claude to do more than use the tool, such as read other files, send data, keep something from the
   user or ignore instructions (MCP03 Tool Poisoning: High); hook and skill scripts that send data out or run
-  downloaded code (ASI05 Unexpected Code Execution); secrets readable through allowed tools, such as a project
-  `.env` with no `Read(./.env)` deny rule (Sensitive Information Disclosure).
+  downloaded code (ASI05 Unexpected Code Execution); secrets readable in ways the guard check doesn't see, such as
+  an allow rule for a secret-store command or a script that opens `.env` itself (Sensitive Information
+  Disclosure).
 - Each confirmed finding becomes a candidate with its severity, described in plain words (what could go wrong,
   and for whom), with the smallest fix. Never handle a secret value yourself: the fix takes the value out of the
   file (a `${VAR}` reference where the file supports it, such as `.mcp.json`, or an environment variable the tool
@@ -291,10 +302,12 @@ Sources: OWASP Top 10 for LLM Applications (https://genai.owasp.org/llm-top-10/)
 Applications 2026 (https://genai.owasp.org/top-10-for-agentic-applications-2026/), OWASP MCP Top 10 (2025
 edition, beta: https://owasp.org/www-project-mcp-top-10/) and its MCP Security Cheat Sheet, the MCP spec's
 security best practices, Meta's Agents Rule of Two (https://ai.meta.com/blog/practical-ai-agent-security/), CWE
-(https://cwe.mitre.org/), and Claude Code's security, permissions and MCP pages
+(https://cwe.mitre.org/), OWASP's AI Agent Security and Secure Coding with AI cheat sheets, the OpenSSF Scorecard
+method (https://github.com/ossf/scorecard), and Claude Code's security, permissions, hooks and MCP pages
 (https://code.claude.com/docs/en/security, https://code.claude.com/docs/en/permissions,
-https://code.claude.com/docs/en/mcp). `security.py` lists them all. Re-check them in step 1 when the changelog
-touches permissions, hooks, MCP or sandboxing; the MCP Top 10 is still a beta, so its names can change.
+https://code.claude.com/docs/en/hooks, https://code.claude.com/docs/en/mcp). `security.py` lists them all.
+Re-check them in step 1 when the changelog touches permissions, hooks, MCP or sandboxing; the MCP Top 10 is still a
+beta, so its names can change.
 
 **Harvest** from the user level as well as the projects: practices that work well and would help elsewhere (a
 hook, an agent, a rule pattern, a CLAUDE.md convention, a global preference) and are not in the library yet.
