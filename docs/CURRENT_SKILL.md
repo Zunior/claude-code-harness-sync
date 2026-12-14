@@ -362,7 +362,9 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   `plugin-version`, retires cards whose skill is gone, and deletes the fetched folder. A card's `get` line now
   also names the skills it covers (`get: plugin: <plugin>@<marketplace> skill: <a>, <b>`), and `check` refuses
   one skill on two current cards. harness-sync's "add the missing steps" reads the shared skill through the same
-  command, because the marketplace's copy often doesn't hold the plugin.
+  command, because the marketplace's copy often doesn't hold the plugin. A plugin in both a release and a dev
+  catalog gets one card, naming the release catalog; a plugin only the dev catalog lists gets its card from there,
+  and the card moves to the release catalog once that lists the plugin too (the user's rule, 2026-12-13).
 - **Nothing per user** (decided 2026-11-23): no copies of anyone's harness, no record of who applied what.
   Decisions stay in each user's own `decisions.jsonl`.
 - Entries are never deleted, only superseded or retired. A change to what an entry recommends bumps `updated`,

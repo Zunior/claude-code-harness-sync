@@ -211,7 +211,10 @@ report.
   out of the purpose, the steps and the sections: a product name that is a private term becomes its kind ("a
   workflow server"). Described, never copied.
 - **A plugin in two team marketplaces** (a release and a dev catalog): one card, naming the marketplace meant for
-  everyone (its plugins come from the default branch), and the report says so.
+  everyone (its plugins come from the default branch), and the report says so. A plugin only the dev catalog
+  lists gets its card from there, naming the dev catalog, and the report says it isn't released yet. Once the
+  release catalog lists it too (the output shows the card as naming the other marketplace), move the card's `get`
+  line to the release catalog and read the skill again from there.
 - **A card already there:** "up to date": nothing to do. "described from <old>; the plugin is now <new>", or "no
   plugin-version": read the skill again; when what it adds changed, rewrite `does` and the sections and bump
   `updated` (harness-sync then offers it again to users who kept their own); otherwise set `plugin-version` only.
