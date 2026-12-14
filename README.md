@@ -31,8 +31,8 @@ You need read access to the `<project>` Azure DevOps project, git, and Python 3 
    `harness` from it changes nothing else. For a plugin you already have from the stable catalog, read the
    dev catalog's README before you install its develop build, or both copies load.
 
-3. Run `/harness:harness-sync`. It first asks which projects it may scan (a checklist panel, or questions where
-   the panel can't show, for example in a narrow terminal); later runs show your last pick already ticked. The
+3. Run `/harness:harness-sync`. It first asks which projects it may scan (a checklist panel, or one list in the chat
+   where the panel can't show, for example in a narrow terminal); later runs show your last pick already ticked. The
    first run copies the shared practice library to `~/.claude/harness-sync/library/` and reviews everything you
    picked.
 

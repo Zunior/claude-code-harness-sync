@@ -19,8 +19,8 @@ Shared files live in the `harness-sync` skill folder, `${CLAUDE_SKILL_DIR}/../ha
   the team's pick, and their plugins' skills (steps 0 and 5).
 - `changelog.py`: changelog lines since a version.
 - `inventory.py`: `--show-selection` shows the projects picked in the last `harness-sync` run.
-- `mcp__harness__checklist`: the plugin's checklist panel, there when the plugin is installed on a Claude Code
-  that loads plugin panels (step 0).
+- `mcp__harness__checklist`: the plugin's checklist panel, there when the plugin is loaded on a Claude Code that
+  loads plugin panels (step 0).
 
 The library folder is `library_dir` in `~/.claude/harness-sync/config.json` (default
 `~/.claude/harness-sync/library/`). Step 1 starts with `library.py sync`, which brings the shared library's newest
@@ -87,17 +87,13 @@ each time; a marketplace starts ticked when it is in the saved team pick:
    - `done`: the ticked projects are allowed, the others are not; the ticked marketplaces are the team's.
    - `closed`: allow no project, keep the saved team pick; say in the chat that the practices keep waiting for the
      next refresh, and go on.
-   - `unavailable`, or no such tool: the question dialog, next.
-2. **The question dialog** (AskUserQuestion, `multiSelect`; up to 4 questions of up to 4 options):
-   - Projects: "All <n> sources" first, then one option per source (its label; the practices as description),
-     in questions headed "Share 1/2" and so on. Ticking nothing allows none.
-   - Marketplaces: with no saved pick, one question "Team marketplaces"; with one, a question "Team marketplaces
-     last time: tick to drop" and one "Other marketplaces: tick to add". Ticking nothing keeps the saved pick. A
-     question left with one option gets a second, "Keep as is".
-3. **A list in the chat**, when the sources don't fit in the dialog or there is no dialog either: one numbered line
-   per source, `[x]` before the marketplaces in the team pick. The user answers which projects to share ("all",
-   "none" or "1, 4") and, for the marketplaces, "ok" to keep the marked ones or "+6 -7". Stop until they answer.
-4. **No one can answer** (an unattended run: no panel, no dialog, no reply): allow no project; the practices keep
+   - `unavailable`, or no such tool: one list in the chat, next.
+2. **One list in the chat**, never the question dialog: the dialog can't show boxes already ticked and splits a
+   long list into sections (the user's decision, 2026-12-14). One numbered line per source with its label and
+   detail: `[ ]` before the projects and the user level, `[x]` before the marketplaces in the team pick, `[ ]`
+   before the other marketplaces. The user answers which projects to share ("all", "none" or "1, 4") and, for the
+   marketplaces, "ok" to keep the marked ones or "+6 -7". Stop until they answer.
+3. **No one can answer** (an unattended run: no panel and no one to reply): allow no project; the practices keep
    waiting. The saved team pick stands.
 
 When the answer changed the team pick, save it (all the team marketplaces, comma-separated; `""` for none):

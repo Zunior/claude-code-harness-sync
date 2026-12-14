@@ -42,8 +42,9 @@ The skills and the library live in this repository, pushed on 2026-11-26 to `plu
 `develop`. Colleagues install the plugin from that catalog; their library is a local copy that each run syncs from
 `library/` on `main` (see "The library" below).
 
-On the maintainer's machine, `~/.claude/skills/harness-sync`, `~/.claude/skills/harness-library-refresh` and
-`~/.claude/skills/company-plugins` are directory junctions to `skills/` here, so they load as personal skills;
+On the maintainer's machine, `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json` names this folder, so every
+session loads the plugin from the working copy, panel included (since 2026-12-14; before, the skills came through
+directory junctions in `~/.claude/skills` and the panel never loaded there);
 `library_dir` in `~/.claude/harness-sync/config.json` points to `library/` here, and `library_sync` is `false` so a sync never
 writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 
@@ -112,13 +113,21 @@ Steps (numbered as in `SKILL.md`):
    them once the user allows their project. Practices already in place are still recorded as decisions.
 6. **Proposal report (step 7),** written for readers who aren't developers (changed 2026-11-26): a plain summary
    first (nothing has changed yet, how many changes, the worst security finding, what needs the user's hands);
+   then, since 2026-12-14, a **notice on secrets** in every report, also when nothing about secrets was found:
+   plain advice, not a finding (no number, no tick box). It says to keep a project's tokens, user names and
+   passwords in one protected place (an env file that git ignores and Claude is set up not to read, or a secret
+   store service), that environment variables set by hand are harder to manage, and to move a secret that sits
+   elsewhere and change the code that reads it. One line per place says how it appears to handle this, judged
+   from the harness alone: no project code, configuration or document is read for it. The notice sits in a red
+   frame, so it reads as a section apart from the findings, and its per-place lines are set smaller;
    then a **Security** section, worst first, with coloured severity labels; then the changes grouped by place in
    words the user knows ("All your projects", "Claude Desktop", "Project: <folder>"). Each row has a plain title,
    why it helps, what the user has to do, and badges (shared with your team, removes something, manual); files,
    exact text, library ids, evidence and risk names sit in a collapsed Details section. No jargon in the visible
    text; unavoidable terms link to a short glossary at the end. Missing prerequisites become earlier rows; bundle
    rows sit together; each row for all projects says how many projects it affects. It is published as a private
-   Claude artifact, one per run ("Harness sync report YYYY-MM-DD"). Since 2026-12-14 each row has a tick box
+   Claude artifact, one per run ("Harness sync report YYYY-MM-DD"), in compact type since 2026-12-14 (body text
+   about 15px, nothing under 12px). Since 2026-12-14 each row has a tick box
    ("Apply this change"; a shared-skill row has its three ways) and a note box for how the user wants it done, and
    the report ends with a note for anything else and **Send my answers to Claude**. `report-answers.js`, inlined
    in the page, draws them; Send saves the answers in the page's own data (`db`, `answers/latest`, readable and
@@ -144,7 +153,8 @@ Steps (numbered as in `SKILL.md`):
     not picked keep their earlier fingerprints). After a no, only the log entry.
 11. **Final report (step 12):** the same artifact is updated with the outcome, in the same plain style: a summary
     of what changed where, a checklist "What you need to do now" (Desktop edits, replacing a secret, restarts,
-    commits in shared repos), the security section with what was fixed and what still needs the user, then every
+    commits in shared repos), the notice on secrets, the security section with what was fixed and what still
+    needs the user, then every
     row marked Applied or Not applied with its details collapsed, the user's own changes and the practices noted
     for the library. The chat gets the link, the counts and the next action; when practices were noted, it points
     to `/harness-library-refresh`.
@@ -172,17 +182,16 @@ run shows last time's pick already ticked, and the refresh offers only projects 
   `wait`, which resolves at the close and doesn't count against the hook's time limit. Found in the first live
   calls on 2026-12-09: a registered tool must answer with text (the engine refuses an object), and a hook waiting
   on its own promise is cut off after about 10 seconds; the test kit checks neither.
-- **When the panel can't show** (`unavailable`, or the tool is missing): the question dialog (AskUserQuestion,
-  several choices allowed). It can't pre-tick, so a first pick is one list with "All <n> projects", and a later
-  pick has lists "Scanned last time: tick to drop" and "Not scanned last time: tick to add" (with "All"); ticking
-  nothing keeps last time's pick. When the projects don't fit in the dialog's 4 questions of 4 options, or there
-  is no dialog, the chat gets a numbered list with `[x]` marks, answered with "ok", "+2 -3", "all", "none" or
-  "1, 4".
+- **When the panel can't show** (`unavailable`, or the tool is missing): one numbered list in the chat, `[x]`
+  before last time's pick and `[ ]` before the others, answered with "ok", "+2 -3", "all", "none" or "1, 4". Until
+  2026-12-14 this was the question dialog, split into "tick to drop" and "tick to add" sections because it can't
+  pre-tick and holds 4 options per question; the user asked for one list with ticks instead. The refresh and
+  `/company-plugins` ask the same way.
 - **Terminal and VS Code.** The panel is drawn by both. In the terminal CLI a pane that opens by itself is placed
   only when the window is wide enough (about 144 columns, less once the person has opened that pane before); a
-  narrower window gets `unavailable`, so the skill falls back to the dialog. The panel needs a Claude Code that
-  loads plugin mods; an older one, or the maintainer's machine where the skills load as personal skills through
-  junctions and the plugin isn't installed, has no such tool and uses the dialog.
+  narrower window gets `unavailable`, so the skill falls back to the list in the chat. The panel needs a Claude
+  Code that loads plugin mods and the plugin loaded (installed, or its folder in `CLAUDE_CODE_PLUGIN_DIRS`);
+  skills linked into `~/.claude/skills` alone have no such tool and use the list in the chat.
 - **The refresh's question.** `harness-library-refresh` starts with `inventory.py --show-selection`. When
   harness-sync has never run, or never saved a pick, it tells the user to run `/harness-sync` first and stops (an
   unattended run logs that and stops). Otherwise it offers the projects of the last pick that have practices
@@ -489,6 +498,10 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   button, the draft kept, Send with no `db` (the copy box opens with the answers as text) and with a stand-in `db`
   (saved as `answers/latest`; the last answers come back on reload). Not tried yet: a real report with the `db`
   capability declared, and the panel in a terminal docked beside a fullscreen transcript.
+- 2026-12-14: where the panel can't show, the three skills ask with one numbered list in the chat, `[x]` for last
+  time's pick, instead of the sectioned question dialog (the user found the sections confusing in VS Code). The
+  maintainer's machine loads the plugin from the repository through `CLAUDE_CODE_PLUGIN_DIRS`, so the panel shows
+  there too; the three skill junctions were removed. Not tried yet: a session started after that change.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel, and the panel in a terminal (its round trip returned
   an answer in VS Code on 2026-12-09); a full run of either skill with the pick.

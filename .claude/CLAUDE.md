@@ -5,9 +5,10 @@ remote is `plugin.harness-sync` in the `<project>` Azure DevOps project, and the
 `team-marketplace-dev` (repository `marketplace.team-dev`) lists it at `develop`.
 
 ## This copy is live
-- `~/.claude/skills/harness-sync`, `~/.claude/skills/harness-library-refresh` and
-  `~/.claude/skills/company-plugins` are directory junctions to `skills/` here, so an edit here changes the skills
-  in every session at once. Don't also install the plugin on this machine, or the skills load twice.
+- `CLAUDE_CODE_PLUGIN_DIRS` in the `env` block of `~/.claude/settings.json` names this folder, so every session
+  loads the plugin from here: its skills (`/harness:harness-sync` and the others) and the checklist panel. An edit
+  here reaches running sessions when they reload the plugin. Don't also install the plugin on this machine or link
+  its skills into `~/.claude/skills`, or the skills load twice.
 - `library_dir` in `~/.claude/harness-sync/config.json` points to `library/` here, and `library_sync` is `false`
   there, so `library.py sync` never writes into this working copy.
 

@@ -25,6 +25,7 @@ decided.
 | 18 | Guardrail coverage: next steps                              | idea; secret-file practice drafted (item 19)   |
 | 19 | Advanced practices: a tier, not a second skill              | decided 2026-12-12; three entries drafted      |
 | 20 | Report answers that reach the chat by themselves            | idea: needs a way to wake a local session      |
+| 21 | Secrets in one protected place: a notice in every report    | notice built 2026-12-14; file scan not chosen  |
 
 ## 1. Ask users about their biggest pain
 
@@ -121,7 +122,8 @@ are directory junctions to `skills/` there.
 Published to the dev channel on 2026-11-26: the local repository was pushed to `main` and `develop`, and the dev
 catalog (`marketplace.team-dev`, `team-marketplace-dev`) lists it as a `url` source at `ref: develop`. Its README
 explains the install. Colleagues get a local library copy that every run syncs from `main` (item 11). The
-maintainer's machine keeps the junctions and doesn't install the plugin.
+maintainer's machine doesn't install the plugin: since 2026-12-14 it loads the repository folder through
+`CLAUDE_CODE_PLUGIN_DIRS` (before, the skills were directory junctions).
 
 For the stable catalog later: add its entry to `marketplace.json` in `marketplace.team` as a `url` source at
 `ref: main`, like the other plugins, then release by raising `version` on `main`.
@@ -217,13 +219,11 @@ and whether to take a whole rule set from an open-source scanner instead of addi
 Raised on 2026-12-09, when the project pick and its panel were built (see "The project pick" in
 [CURRENT_SKILL.md](CURRENT_SKILL.md)).
 
-- **The maintainer machine.** There the skills load as personal skills through directory junctions and the
-  plugin isn't installed, so the panel never loads and the skills always fall back to the question dialog.
-  Loading only the plugin's `hooks/` (for example a `--plugin-dir` folder with the manifest and hooks but no
-  skills) would give the panel without loading the skills twice. Not tried yet.
+- **The maintainer machine** (settled 2026-12-14). The junctions are gone: `CLAUDE_CODE_PLUGIN_DIRS` in
+  `~/.claude/settings.json` loads the repository folder as the plugin, skills and panel together.
 - **Narrow terminals.** A panel that opens without being asked is placed only in a terminal of about 144 columns
   or more. A row above the prompt ("Pick projects: open") that the person presses would open it at any width.
-  Open: whether that is worth a second piece of UI, since the dialog fallback already works.
+  Open: whether that is worth a second piece of UI, since the list in the chat already works.
 - **Remembering the library answer.** The refresh's question starts with nothing ticked each time. It could start
   with the sources allowed last time ticked, as harness-sync's pick does. Open: whether a standing yes to share is
   wanted, or a new yes each time is safer.
@@ -312,3 +312,30 @@ server's `watch` wakes only cloud sessions, on comments.
   arrive.
 - **Not chosen.** Polling the page's data from the session (no tool waits on it, and a loop would spend turns on
   nothing), and sending the answers as a comment (a comment is a single text, with no tick per row).
+
+## 21. Secrets in one protected place: a notice in every report
+
+Raised by the user on 2026-12-14, during a review run, and decided the same day.
+
+- **Built: a notice on secrets in every report** (SKILL.md and CURRENT_SKILL.md, step 7). Plain advice in a red
+  frame, between the summary and the security section, shown also when the run found nothing about secrets, with no
+  row number and no tick box. It says: one protected place per project for tokens, user names and passwords; an env
+  file that git ignores and Claude is set up not to read, or a secret store service; environment variables set by
+  hand are harder to manage; a secret that sits elsewhere is moved, and the code that reads it is changed. One line
+  per place says how it appears to handle this, judged from the harness alone.
+- **Decided: findings stay findings.** What the harness shows about secrets (a missing guard, a secret in a harness
+  file, a credential file found by its name) stays a row in its usual section, as before. The notice names those
+  rows and adds none.
+- **Not chosen: reading project files.** A names-only pass over a project's tracked files (key names that look like
+  secrets; values only measured and compared) was tried by hand in that run and dropped the same day: the skill
+  reads harnesses only, and the project pick promises no more. It was noisy too: 214 literal-looking matches in one
+  project held 2 real findings.
+- **Not chosen: a row per secret that advises a code change.** The advice to move a secret and change the code that
+  reads it is part of the notice's general text.
+- **Open.**
+  - Whether the notice's fixed text should live in its own file in the skill folder, so its wording stays the same
+    from run to run and across languages.
+  - Whether `security.py` should report a project whose settings have no Read deny rule for env files even when no
+    env file is seen near its root (today `deny-secret-file-reads` applies only when such files are found by name).
+  - The practice is noted for the library (one protected place for a project's secrets); the refresh decides
+    whether it becomes an entry of its own or stays the notice plus the entries it rests on.

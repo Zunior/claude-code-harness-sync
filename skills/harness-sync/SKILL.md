@@ -19,7 +19,7 @@ Bash and PowerShell tools:
 - `inventory.py`: lists the projects to pick from (folder names only) and saves the pick; read-only inventory of
   the user level, Claude Desktop and the picked projects.
 - `mcp__harness__checklist`: the plugin's checklist panel (`hooks/checklist.tsx` in the plugin), there when the
-  plugin is installed on a Claude Code that loads plugin panels; step 0 here and in the refresh use it.
+  plugin is loaded on a Claude Code that loads plugin panels; step 0 here and in the refresh use it.
 - `library.py`: list, check, index the library; sync it from the shared copy; record and show decisions; find a
   shared skill's text (`marketplaces`).
 - `security.py`: read-only security check of the user level and the picked projects (secrets, permission rules
@@ -125,19 +125,12 @@ seen the report and approved that change (step 8). Ask with the first of these t
    - `done`: the numbers ticked; an empty list means the user level and Claude Desktop only.
    - `closed`: ask in the chat whether to pick again or stop the run; read no project meanwhile.
    - `unavailable`, or no such tool (the plugin's panel isn't loaded, an older Claude Code, a terminal too narrow
-     for it): the question dialog, next.
-2. **The question dialog** (AskUserQuestion, `multiSelect`; the first question's text carries both sentences,
-   for example "Which projects may this run read? Nothing in them is changed unless you approve it in the
-   report."). It can't show boxes already ticked, so:
-   - First pick: one list, "All <n> projects" first, then one option per project (`label`; the path as
-     description). Each question holds up to 4 options and the dialog up to 4 questions: spread the projects over
-     questions headed "Scan 1/3" and so on, "All" in the first only.
-   - Later picks: last time's projects in questions "Scanned last time: tick to drop", the others in questions
-     "Not scanned last time: tick to add" with "All <n> projects" first among them. Ticking nothing keeps last
-     time's pick. A question left with one project gets a second option, "Keep as is".
-3. **A list in the chat**, when the lists don't fit in 4 questions of 4 options, or there is no dialog either: one
-   numbered line per project, `[x]` for last time's, under the same two sentences, the second in bold; the user
-   answers "ok" (keep), "+2 -3", "all", "none" or "1, 4". Stop until they answer.
+     for it): one list in the chat, next.
+2. **One list in the chat**, never the question dialog: the dialog can't show boxes already ticked and splits a
+   long list into sections (the user's decision, 2026-12-14). Under the same two sentences, the second in bold, one
+   numbered line per project: `[x]` for last time's pick, `[ ]` for the others, its label and path, plus "never
+   scanned" where true. Then how to answer: "ok" keeps the ticks as shown, "+2 -3" ticks 2 and unticks 3, "all",
+   "none", or the numbers to scan ("1, 4"). Stop until they answer.
 
 Save the answer, then say in one chat line how many projects this run covers:
 
@@ -432,8 +425,9 @@ Every row must make sense without its technical details, which stay one click aw
 1. **Summary** in plain words, at the top: no file has changed yet; how many changes are proposed; how many are
    security findings and how serious the worst one is; what needs the user's own hands (a Claude Desktop edit,
    replacing a secret).
-2. **Security**, before everything else, worst first: a coloured label (Critical, High, Medium, Low), what could
-   happen in one plain sentence ("anyone who can open this file can use your Azure DevOps token"), and the fix.
+2. **Security**, after the notice on secrets (below the list) and before the other changes, worst first: a
+   coloured label (Critical, High, Medium, Low), what could happen in one plain sentence ("anyone who can open
+   this file can use your Azure DevOps token"), and the fix.
    False positives the check dropped go in one collapsed line at the end of the section.
 3. **Proposed changes, grouped by where they apply**, named the way the user knows them: "All your projects
    (your personal settings)", "Claude Desktop", then "Project: <folder name>". Row numbers run on across the
@@ -473,7 +467,36 @@ Every row must make sense without its technical details, which stay one click aw
     `<body>`. Send saves the answers in the page's own data (`db`, document `answers/latest`); where the page can't
     save, it shows them as text to copy into the chat. Nothing in the page applies anything.
 
+**The notice on secrets** stands in every report, between the summary and the security section, also when this
+run found nothing about secrets (the user's decision, 2026-12-14). It is general advice in plain text, not a
+finding: no row number, no tick box, no `data-row`, not counted among the proposed changes, and its first line says
+so. It is set apart in a red frame (Look, below). It says:
+
+- every project keeps its tokens, user names and passwords in one protected place, never in code, settings files
+  or documents;
+- an env file (`.env`) in the project suits the secrets used while developing and testing: git ignores it, and
+  Claude is set up not to read it (an ignore line alone doesn't keep Claude out; a Read deny rule does, library
+  practice deny-secret-file-reads), with the names, not the values, in a committed example file;
+- a secret store service (Google Cloud Secret Manager, for example) suits production secrets and secrets a team
+  shares: the program fetches the value when it runs, and Claude has no standing approval for the command that
+  reads a secret;
+- environment variables set by hand work too, but are harder to manage: they are set per machine and per
+  terminal, and nothing in the project shows which ones it needs;
+- a secret that sits somewhere else moves into one of these places, and the code that uses it is changed to read
+  it from there; one that was ever committed is replaced, not only moved.
+
+Under it, one line per place (the user level and each picked project) says how that place appears to handle
+secrets, judged from its harness alone (instructions, settings, hooks, memory), and says that this is the basis.
+Never read a project's code, configuration or documents for the notice. Findings about secrets stay rows in their
+usual sections, like every other finding; the notice names their row numbers.
+
 Write in the language the user writes to you. The report is a Claude artifact; don't print it in the chat.
+- **Look** (the user's decisions, 2026-12-14): compact type: body text about 15px, the opening paragraph 16px, the
+  title about 29px, section headings 21px, row titles 17px, and labels, notes and details a step below the body
+  text, never under 12px. The notice on secrets sits in a red frame: a 2px border around the whole notice, in a red
+  that differs from the colour of the High label, so it reads as a section apart from the findings. Its per-place
+  lines are set smaller (about 13px) with tighter line spacing. In the Markdown report the notice is a block quote
+  under its own heading.
 - **Publishing:** follow the Artifact tool's own rules for a new page (it names the design skill or quickstart to
   load first). Write the page to the session's scratchpad and publish it as a new artifact, one per run, titled
   "Harness sync report YYYY-MM-DD", with a one-sentence description. Then declare its `db` capability, as the
@@ -603,8 +626,9 @@ the chat.
 - **Content**, for the same readers as step 7 and in the same order: a plain summary of the outcome (adjusted, or
   stopped before adjustments) and of what changed, named by place ("all your projects", "Project: <folder>");
   then a checklist **What you need to do now** (edit Claude Desktop, replace a secret, restart Claude Code,
-  `/reload-plugins`, commit the changes in a shared repo); then the security section with what was fixed and what
-  still needs the user; then every proposal row marked **Applied** or **Not applied** (with the reason), its
+  `/reload-plugins`, commit the changes in a shared repo); then the notice on secrets, as in step 7; then the
+  security section with what was fixed and what still needs the user; then every proposal row marked
+  **Applied** or **Not applied** (with the reason), its
   details collapsed as in step 7 (files and paths there, and the user's note on the row, if any); no answer
   controls and no `report-answers.js` this time; the user's own changes; the practices noted for the
   library in steps 6 and 10 (plain titles), with the step 7 line on /harness-library-refresh; and, in Details,
@@ -618,8 +642,10 @@ the chat.
 ## Notes
 
 - **Plugin:** both skills are developed in a plugin repository (`skills/harness-sync`,
-  `skills/harness-library-refresh`, the library in `library/`). Until the plugin is installed they can be linked
-  into `~/.claude/skills`; don't keep both, or the skills load twice. Installed as a plugin, `${CLAUDE_SKILL_DIR}`
+  `skills/harness-library-refresh`, the library in `library/`). To work on it, name the repository folder in
+  `CLAUDE_CODE_PLUGIN_DIRS` (the `env` block of `~/.claude/settings.json`) instead of installing the plugin: the
+  skills and the panel then load live from the working copy. Don't also install it or link its skills into
+  `~/.claude/skills`, or the skills load twice. Installed as a plugin, `${CLAUDE_SKILL_DIR}`
   points at the plugin copy, the data stays in `~/.claude/harness-sync/`, the library is the local copy that
   `library.py sync` keeps up to date (step 4), and the commands become `/<plugin>:harness-sync`. Claude Code doesn't load a CLAUDE.md shipped in a plugin and rules aren't a plugin
   component, so harness content stays in `~/.claude` and the projects.
