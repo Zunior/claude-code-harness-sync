@@ -10,9 +10,10 @@ sources:
   - https://code.claude.com/docs/en/sandbox-setup
   - https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html
   - https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+  - https://code.claude.com/docs/en/sandbox-reference#credentials-hidden-by-default
 verified-against: 2.1.346
-verified-on: 2026-12-12
-updated: 2026-12-12
+verified-on: 2026-12-14
+updated: 2026-12-14
 status: current
 related:
   - block-credential-printing-hook
@@ -26,8 +27,8 @@ Add `Read(...)` deny rules for the secret files Claude never needs to open: `.en
 certificates, a secrets folder, and the credential folders in the home folder.
 
 ## Why
-Under allow rules or a permissive mode, Claude's file tools open a `.env` or a key file without asking. Once a
-secret is in the conversation it stays in the transcript and in anything that logs it, and hidden instructions in
+Claude's file tools read files inside the working directories without asking, in every permission mode, so a `.env`
+or a key file there is open to them unless a deny rule says otherwise. Once a secret is in the conversation it stays in the transcript and in anything that logs it, and hidden instructions in
 text Claude reads can ask for exactly those files. OWASP's guidance for coding with AI says to keep `.env`, `*.pem`
 and `*.key` files out of the agent's context. Deny rules are checked before ask and allow rules, so no allow rule
 lifts them.
@@ -41,18 +42,26 @@ lifts them.
   directory Claude started in and each additional directory.
 - Credentials in the home folder, in `~/.claude/settings.json`: `Read(~/.ssh/**)`, `Read(~/.aws/**)`,
   `Read(~/<tool-config-with-tokens>)`.
-- The rules reach the shell only in part. In a Bash command Claude Code can analyse, they also apply to redirection
-  targets and to the file commands it recognises, such as `cat`, `head`, `tail`, `sed` and `tee`. The docs warn that
-  other commands can still read a denied file, so keep `block-credential-printing-hook` for the shell.
-- Outside Windows (on Windows, in WSL2), `sandbox.credentials` in `~/.claude/settings.json` also hides the listed
-  files and environment variables from sandboxed commands, for example `{"path": "~/.npmrc", "mode": "deny"}`. It
-  doesn't cover the Read tool, which still needs its deny rule.
+- The rules reach the shell only in part. In a Bash command Claude Code can analyse, they also apply to input
+  redirects (`< file`) and to the file commands it recognises, such as `cat`, `head`, `tail` and `sed` (output
+  redirects and `tee` are checked against Edit rules). The docs warn that other commands can still read a denied
+  file, and they describe this for Bash only, so keep `block-credential-printing-hook` for the shell.
+- On macOS, Linux and WSL2 (native Windows has no Bash sandbox), sandboxed commands can't read the common login
+  folders since 2.1.341: SSH keys (`known_hosts` and public keys stay readable), `~/.aws`, `~/.azure`,
+  `~/.config/gcloud` and Claude Code's own token files, among others. `sandbox.credentials` in
+  `~/.claude/settings.json` adds to that list: files under `files` (`{"path": "~/.npmrc", "mode": "deny"}`), and
+  environment variables, which the default list leaves readable, under `envVars`
+  (`{"name": "<VARIABLE>", "mode": "deny"}`); `sandbox.filesystem.allowRead` opens one path again, and
+  `"preset": "none"` turns the list off. None of it covers the Read tool, which still needs its deny rule.
 
 ## Pitfalls
 - `Read(**/.env.*)` also blocks `.env.example` and other templates, and no allow rule can lift a deny. Where Claude
-  needs the template, deny the real files by name instead (`Read(**/.env.local)`, `Read(**/.env.production)`).
+  needs a template, carve it out with a `!` rule placed after the broad one in the same deny list
+  (`"Read(**/.env.*)", "Read(!.env.example)"`): it works only against rules from the same settings file, and a
+  `!` rule listed first carves nothing out. Or deny the real files by name (`Read(**/.env.local)`).
 - A pattern starting with one slash is relative to the settings file's source, not to the filesystem root:
-  `Read(/secrets/**)` in project settings means `<project>/secrets/**`. An absolute path starts with `//`. On
+  `Read(/secrets/**)` in project settings means `secrets/**` under the primary working directory (where the session
+  works), which isn't always the repository root. An absolute path starts with `//`. On
   Windows, paths are matched in POSIX form: `//c/**/.env` covers one drive, `//**/.env` all of them.
 - A `.env` above the start directory or in another project is outside what a bare pattern covers. To deny every
   `.env` on the machine, put `Read(//**/.env)` in user settings.

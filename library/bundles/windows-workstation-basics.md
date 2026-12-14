@@ -8,8 +8,8 @@ practices:
   - block-destructive-git-hook
 optional:
   - guard-hooks-fail-closed
-verified-against: 2.1.331
-verified-on: 2026-11-24
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 ---

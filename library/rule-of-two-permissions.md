@@ -13,9 +13,10 @@ sources:
   - https://code.claude.com/docs/en/sandboxing
   - https://code.claude.com/docs/en/permission-modes#how-the-classifier-evaluates-actions
   - https://code.claude.com/docs/en/permissions#wildcard-patterns
-verified-against: 2.1.340
-verified-on: 2026-12-09
-updated: 2026-12-09
+  - https://code.claude.com/docs/en/sandbox-setup#turn-off-unsandboxed-retries
+verified-against: 2.1.346
+verified-on: 2026-12-13
+updated: 2026-12-13
 status: current
 ---
 
@@ -47,15 +48,17 @@ carries the data or by writing it into a ticket, without anyone seeing a prompt.
 - Check every project that approves the removed rules in its own settings: a project's allow rule keeps the
   combination alive there.
 - Where the sandbox is available, its network allow-list limits where shell commands can send data, whatever the
-  command looks like.
+  command looks like. It lowers the risk but is not a security boundary: for strong isolation use a container or a
+  VM, and set `sandbox.allowUnsandboxedCommands: false` so a command the sandbox blocks isn't retried outside it.
 
 ## Pitfalls
 - Whole-tool `Bash` or `PowerShell` allow rules, or bypass mode, approve all three at once: fix those first.
   Interpreter rules with a wildcard count the same (`Bash(python -c *)`, `Bash(node -e *)`,
   `PowerShell(pwsh -Command *)`): a `*` matches any text, so they run any code.
-- Auto mode doesn't replace this check: a call that an allow rule approves skips its safety check, except browser
-  and simulator actions from MCP servers (since 2.1.340) and tools that always ask a person. Removing the allow rule
-  is what puts the call in front of the check, or of you.
+- Auto mode doesn't replace this check: a call that an allow rule approves skips its safety check, except writes to
+  protected paths, browser and simulator actions from MCP servers (since 2.1.340) and tools that always ask a
+  person. Entering auto mode drops only broad rules that run any code (`Bash(*)`, interpreter wildcards); narrower
+  ones stay. Removing the allow rule is what puts the call in front of the check, or of you.
 - `defaultMode: "dontAsk"` adds no safety here: calls the allow rules approve still run without a prompt.
 - Deny rules match commands as written; a missing allow rule (so a prompt) is the dependable control for MCP tools.
 - Judge an MCP tool by what it does (its description in a connected session), not only by its name.

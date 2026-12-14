@@ -11,7 +11,7 @@ sources:
   - https://code.claude.com/docs/en/skills
   - https://openai.com/index/harness-engineering/
 verified-against: 2.1.346
-verified-on: 2026-12-12
+verified-on: 2026-12-14
 updated: 2026-12-12
 status: current
 related:
@@ -41,6 +41,9 @@ couldn't be checked mechanically. Their fix was a short entry file used as a tab
 - Multi-step procedures: a skill, which loads when the task calls for it.
 - Reference material (architecture, decisions, conventions): files under `docs/`, each named in the map.
 - When a docs file is added, renamed or removed, update the map in the same change.
+- To check what loaded, run `/context all` in a new session: **Memory files** lists the CLAUDE.md files loaded at
+  launch. A CLAUDE.md in a subfolder loads later, when Claude works there, and isn't listed; an `InstructionsLoaded`
+  hook can log which CLAUDE.md and rules files load, and when. `/memory` lists the CLAUDE.md files and opens them.
 
 ## Pitfalls
 - `@path` imports don't save context: an imported file is expanded and loaded with the CLAUDE.md that imports it.
@@ -48,3 +51,4 @@ couldn't be checked mechanically. Their fix was a short entry file used as a tab
 - Claude reads a docs file named in the map only when it decides the task needs it. Say when to read each one, and
   keep anything that must never be missed in CLAUDE.md, a path-scoped rule or a hook.
 - The same applies at user level: personal procedures go into user-level skills, not into `~/.claude/CLAUDE.md`.
+- Skills follow the same idea: keep `SKILL.md` under 500 lines and move reference material into files beside it.

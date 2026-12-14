@@ -8,8 +8,8 @@ applies-when: the user runs subagents or multi-agent workflows
 sources:
   - https://code.claude.com/docs/en/sub-agents
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.331
-verified-on: 2026-11-24
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 related:
@@ -32,6 +32,10 @@ Inheriting the session model spends the strongest model on copies and counts. A 
 - Don't set `CLAUDE_CODE_SUBAGENT_MODEL` in settings.
 
 ## Pitfalls
+- Which model a subagent gets: the model on the call, then the agent file's `model`, then
+  `CLAUDE_CODE_SUBAGENT_MODEL`, then the session's model. The docs also name `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`: read
+  the subagents page before setting either.
+- In an agent file, effort is the `effort` frontmatter field; on a call it is the Agent tool's own parameter.
 - Bundled skills (such as the built-in code review) can't be steered per call and inherit the session model.
 - A small model that once invented numbers is a reason to keep checking on the strong model, not to run every stage
   on it. A project that needs one model throughout says so for its own skill, without contradicting the user-level

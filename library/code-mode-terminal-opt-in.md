@@ -9,8 +9,9 @@ sources:
   - https://code.claude.com/docs/en/code-mode
   - https://code.claude.com/docs/en/env-vars
   - user suggestion (2026-11-27)
-verified-against: 2.1.332
-verified-on: 2026-11-27
+  - https://code.claude.com/docs/en/code-mode#requirements
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-27
 status: current
 related:
@@ -59,11 +60,12 @@ does nothing.
 ## Pitfalls
 - Doesn't run in the VS Code panel, Claude Desktop, cloud sessions, background jobs or Remote Control. Check
   where the user's sessions actually run before proposing it.
-- `claude -p` and the Agent SDK do run in Code Mode when the variable is set (the changelog fixes Code Mode in
-  both), so a variable set for the whole shell reaches scripts too.
-- Requirements: the native build; a supported model (the docs list them); no API key helper; no gateway; not
-  with HIPAA or zero data retention. On Windows it needs Git for Windows, and scripts' shell commands run in Git
-  Bash.
+- The docs list only an interactive `claude` session in a terminal. The changelog has fixed Code Mode in `claude -p`
+  and the Agent SDK too, so a variable set for the whole shell can reach scripts: set it where the interactive
+  sessions start.
+- Requirements: version 2.1.323 or newer and the native build; a supported model (the docs list them); no API key
+  helper; no gateway; not on Claude for Government, HIPAA or zero data retention. On Windows it needs Git for
+  Windows, and scripts' shell commands run in Git Bash.
 - A session started in Code Mode can be resumed only with Code Mode on: turning it off later strands those
   sessions.
 - Only shell commands are sandboxed; the script and its file, web and MCP calls run outside the sandbox. In auto

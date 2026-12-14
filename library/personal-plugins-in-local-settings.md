@@ -8,8 +8,8 @@ applies-when: a git-tracked .claude/settings.json enables a plugin that only one
 sources:
   - https://code.claude.com/docs/en/settings#settings-files
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.331
-verified-on: 2026-11-24
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 ---

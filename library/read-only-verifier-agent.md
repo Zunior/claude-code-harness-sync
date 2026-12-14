@@ -8,8 +8,10 @@ applies-when: the user delegates implementation to subagents or wants an unancho
 sources:
   - https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.331
-verified-on: 2026-11-24
+  - https://code.claude.com/docs/en/sub-agents
+  - https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 related:
@@ -27,6 +29,11 @@ should judge.
 ## How
 Frontmatter: `name`, `description` (when to use it and its input contract), `model`, `tools: Read, Grep, Glob`.
 It returns a verdict with `file:line` evidence.
+
+- A subagent has no conversation history: the prompt that launches it restates the criteria and the rules it judges
+  by.
+- Say what to check (the requirements, the definition of done) and what to skip (style). A reviewer asked only to
+  find problems always finds some.
 
 ## Pitfalls
 - In a shared repo, commit the agent file: skills that name it break for teammates otherwise.

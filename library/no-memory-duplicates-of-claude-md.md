@@ -9,8 +9,8 @@ sources:
   - https://code.claude.com/docs/en/memory#how-it-works
   - https://code.claude.com/docs/en/memory#path-specific-rules
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.340
-verified-on: 2026-12-09
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-30
 status: current
 related:
@@ -24,8 +24,8 @@ rule), delete the memory that held it and its MEMORY.md line. Keep a memory only
 don't carry.
 
 ## Why
-The first 200 lines or 25 KB of MEMORY.md load in every session, and auto memory is meant to skip what CLAUDE.md
-already says. Two copies of one rule also drift apart, and the memory copy can contradict a rule that was
+The first 200 lines or 25 KB of MEMORY.md load in every session, next to CLAUDE.md, so a rule kept in both costs
+context twice. Two copies of one rule also drift apart, and the memory copy can contradict a rule that was
 corrected later.
 
 ## How

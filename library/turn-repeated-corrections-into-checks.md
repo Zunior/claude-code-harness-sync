@@ -10,9 +10,11 @@ sources:
   - https://openai.com/index/harness-engineering/
   - https://code.claude.com/docs/en/hooks
   - https://code.claude.com/docs/en/memory
+  - harvested from a user harness (2026-12-13)
+  - user suggestion (2026-12-12)
 verified-against: 2.1.346
-verified-on: 2026-12-12
-updated: 2026-12-12
+verified-on: 2026-12-14
+updated: 2026-12-13
 status: current
 related:
   - guard-hooks-fail-closed
@@ -41,11 +43,21 @@ whose error messages tell the agent how to fix the problem.
    - an action that must not happen (a command, a path): a PreToolUse hook that blocks it with exit code 2 and a
      reason;
    - a property of the edited file (a forbidden import, a naming rule): a PostToolUse hook on Edit and Write that
-     runs the check; with exit code 2 its stderr is shown to Claude;
+     runs the check; with exit code 2 its stderr is shown to Claude. Check only the text the edit adds
+     (`new_string`, or the written content), so violations already in the file don't fire it while older code still
+     breaks the rule. It can't be a guard, because the edit has already run: leave `onFailure` unset, since with `block` a crash
+     is shown to Claude as if it were a violation. Filter paths
+     inside the script: the hook's `if` field holds one rule, relative to the working directory, which can change
+     during a session;
+   - a rule about the whole codebase (layering, forbidden dependencies): a structural test that scans the sources,
+     run in the edit loop as well as in CI;
    - a check before the turn ends (build, typecheck): see `stop-hook-verify-after-code-edits`;
    - when the project already has a linter, add the rule there and let the hook run it, so CI enforces it as well.
-3. Write the message as the instruction: what is wrong, and how to fix it.
-4. Remove the old line from CLAUDE.md, or cut it to one line saying a hook enforces it, so the two don't drift.
+3. Write the message for whoever reads the failure, which is often Claude: the rule, the offending file and line,
+   and the replacement to use. The same goes for a test's failure message.
+4. Remove the old line from CLAUDE.md, or cut it to one line that names the check ("Enforced by <check>, which
+   fails when ..."), so Claude knows what to run after touching that area and the two don't drift. A rule with no
+   check named beside it is then a visible gap.
 5. Try the hook once with a case it must catch and one it must let through.
 
 ## Pitfalls
@@ -54,5 +66,7 @@ whose error messages tell the agent how to fix the problem.
 - A rule that needs judgement (a good name, a design choice) can't be checked mechanically. Give it to a reviewer
   subagent instead (`read-only-verifier-agent`).
 - A blocking hook that crashes lets the action through unless it fails closed (`guard-hooks-fail-closed`).
+- A hook on Edit and Write doesn't see files that shell commands change. Where that matters, run the same check
+  from a Stop hook over the files changed in the turn as well.
 - In a shared project, put the hook in `.claude/settings.json` and commit its script, so the whole team gets the
   check.

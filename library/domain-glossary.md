@@ -8,8 +8,8 @@ applies-when: the project has domain terms, or words that mean different things 
 sources:
   - https://code.claude.com/docs/en/memory#write-effective-instructions
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.331
-verified-on: 2026-11-24
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 ---

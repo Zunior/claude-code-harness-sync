@@ -11,8 +11,8 @@ sources:
   - https://code.claude.com/docs/en/cross-session-messaging
   - https://code.claude.com/docs/en/env-vars
   - user suggestion (2026-11-30)
-verified-against: 2.1.332
-verified-on: 2026-11-30
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-30
 status: superseded
 superseded-by: worktree-per-parallel-session

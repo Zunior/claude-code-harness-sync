@@ -7,8 +7,8 @@ mechanism: CLAUDE.md section at user level
 applies-when: the user works on Windows in repositories that mix CRLF and LF files
 sources:
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.331
-verified-on: 2026-11-24
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 related:

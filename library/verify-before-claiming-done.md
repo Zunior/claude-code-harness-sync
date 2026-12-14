@@ -8,8 +8,8 @@ applies-when: the user works with plans, subagents or work that spans sessions, 
 sources:
   - https://code.claude.com/docs/en/best-practices
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.332
-verified-on: 2026-11-28
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 ---
@@ -22,7 +22,8 @@ command that proves it before repeating it as done, or say that it is unverified
 Stale states get repeated with confidence, and a subagent's mistakes come back in the same tone as its findings.
 
 ## How
-One line in `~/.claude/CLAUDE.md`. Projects shared through git keep their own copy for teammates.
+One line in `~/.claude/CLAUDE.md`. Projects shared through git keep their own copy for teammates. The line can ask
+for the proof as well: the command that was run and what it printed.
 
 ## Pitfalls
 - Phrase it as what to do (re-run, or say unverified), not as distrust in general, or Claude re-checks everything.

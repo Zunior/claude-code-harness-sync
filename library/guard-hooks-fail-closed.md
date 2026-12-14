@@ -10,8 +10,8 @@ sources:
   - https://code.claude.com/docs/en/hooks#other-exit-codes
   - https://code.claude.com/docs/en/code-mode#tool-call-refused-by-a-hook
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.331
-verified-on: 2026-11-24
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 related:

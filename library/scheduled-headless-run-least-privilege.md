@@ -12,9 +12,10 @@ sources:
   - https://code.claude.com/docs/en/permission-modes#how-the-classifier-evaluates-actions
   - https://code.claude.com/docs/en/changelog
   - harvested from a user harness (2026-12-09)
-verified-against: 2.1.340
-verified-on: 2026-12-09
-updated: 2026-12-09
+  - https://code.claude.com/docs/en/settings-reference#permissions-denyinsteadofprompting
+verified-against: 2.1.346
+verified-on: 2026-12-13
+updated: 2026-12-13
 status: current
 related:
   - rule-of-two-permissions
@@ -46,7 +47,9 @@ new, and a script that delivers the result needs no sending tool in Claude's han
   - `--max-turns` caps a run that goes in circles; the exit code is 0 on success, non-zero on failure.
 - Secrets the script needs (an SMTP app password, a webhook token) live in the OS credential store (Windows
   Credential Manager, macOS Keychain, libsecret). The script reads them; Claude never sees them.
-- Keep the run's stderr: settings warnings and denied calls show up there.
+- Keep the run's stderr: settings warnings, denied calls and a sign-in about to end show up there.
+- The docs' other ways to keep a run from waiting on a prompt: `permissions.denyInsteadOfPrompting: true` in user or
+  managed settings, or `--permission-prompts none` on the command line; each turns a prompt into a denial.
 - The same holds for a project whose settings set `defaultMode: dontAsk` so that background subagents run a skill
   unattended in an open session: the skill writes each shell command in one fixed form, and the project allows
   exactly those forms. Never a bare `Bash` or `PowerShell` rule there: in `dontAsk` it lets every command run
@@ -56,9 +59,14 @@ new, and a script that delivers the result needs no sending tool in Claude's han
 - Tools that need a person to approve every call (some connector and MCP tools) are denied in `-p` runs even with an
   exact allow rule: let the script do that step, such as sending the mail.
 - Since 2.1.340, accept edits mode asks before every `mv`, so an unattended run in that mode needs a rule such as
-  `Bash(mv *)`. `dontAsk` with explicit rules doesn't depend on what a mode approves by itself.
+  `Bash(mv *)`. Re-tested on 2.1.346: a headless run in that mode was refused an `mv` inside its own folder, though
+  the permission-modes page still lists `mv` among the commands it approves. `dontAsk` with explicit rules doesn't depend on what a mode approves by itself.
 - `--bare`, which the docs recommend for scripted calls that need no hooks, never reads OAuth credentials or the
   keychain: it needs an API key and doesn't fit a run on a subscription login.
+- Without `--bare`, `claude -p` runs the folder's project hooks and `.mcp.json` servers even when the folder was
+  never trusted: start scheduled jobs only in folders you control.
+- A job on a subscription sign-in stops when that sign-in ends; the CLI warns in stderr a few days before.
+  `claude setup-token` makes a long-lived token meant for unattended jobs.
 - Whether claude.ai connectors load in a `-p` run with `--strict-mcp-config` is not documented: if it matters,
   leave their tools out of the allow list, so `dontAsk` denies them.
 - A run that waits on background work stops after 10 minutes without activity

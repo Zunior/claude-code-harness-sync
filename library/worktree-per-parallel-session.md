@@ -14,8 +14,8 @@ sources:
   - https://code.claude.com/docs/en/agent-teams
   - https://code.claude.com/docs/en/memory#storage-location
   - user suggestion (2026-11-30)
-verified-against: 2.1.332
-verified-on: 2026-11-30
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-30
 status: current
 related:

@@ -9,9 +9,9 @@ sources:
   - https://code.claude.com/docs/en/memory#choose-where-to-put-claude-md-files
   - harvested from a user harness (2026-11-24)
   - https://code.claude.com/docs/en/changelog
-verified-against: 2.1.340
-verified-on: 2026-12-09
-updated: 2026-12-09
+verified-against: 2.1.346
+verified-on: 2026-12-13
+updated: 2026-12-13
 status: current
 related:
   - mixed-line-endings-check
@@ -36,8 +36,10 @@ Typical lines:
 
 ## Pitfalls
 - Keep only traps seen on this machine.
-- 2.1.340 changed how the Bash tool treats backslashes ("to match Git Bash"), yet on 2.1.340 a doubled backslash
-  still arrived as a single one, in single quotes, quoted heredocs and program arguments alike (Windows 11,
-  2026-12-09). Re-test with one harmless `printf` before writing or dropping a note about it. In scripts, build the
-  character in code (`chr(92)` in Python) or use forward slashes.
+- Backslashes: since 2.1.340 the Bash tool treats them as Git Bash does. Re-tested on 2.1.346 (2026-12-13): two
+  backslashes stay two in single quotes, quoted heredocs and program arguments, and become one in double quotes. A
+  note saying they arrive halved is out of date: drop it.
+- Remove any PreToolUse hook that doubles backslashes: since 2.1.341 Bash refuses most commands such a hook changed,
+  and the hook can make `rm` delete the wrong files.
+- Hooks receive paths with backslashes on Windows, also when they run in Git Bash.
 - Delete project memories that repeat these lines (`no-memory-duplicates-of-claude-md`).

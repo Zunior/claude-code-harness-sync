@@ -13,8 +13,9 @@ sources:
   - https://code.claude.com/docs/en/permissions#where-a-pattern-anchors
   - https://code.claude.com/docs/en/vs-code
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.340
-verified-on: 2026-12-09
+  - https://code.claude.com/docs/en/permissions
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-12-09
 status: current
 related:
@@ -34,7 +35,8 @@ user-level additionalDirectories gives every project prompt-free file access to 
 ## How
 - `/permissions` lists every rule with the file it comes from; remove rules there, or edit the JSON and validate it.
 - Rules for one project go into that project's `.claude/settings.local.json`.
-- additionalDirectories grants file access only (no skills, no CLAUDE.md): list only folders that are needed, and
+- additionalDirectories grants file access and loads the skills in each folder's `.claude/skills`, but not its
+  CLAUDE.md (unless `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` is set): list only folders that are needed, and
   use `--add-dir` for a one-off.
 - Stop the pile-up at its source: the VS Code approval card names where an "always allow" goes (all projects, the
   project, this session) and lets you switch it. Send commands that belong to one project to that project, not to

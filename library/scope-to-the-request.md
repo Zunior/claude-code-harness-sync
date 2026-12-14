@@ -10,8 +10,8 @@ sources:
   - https://code.claude.com/docs/en/best-practices
   - https://code.claude.com/docs/en/memory#write-effective-instructions
   - user suggestion (2026-11-28)
-verified-against: 2.1.332
-verified-on: 2026-11-28
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-28
 status: current
 related:

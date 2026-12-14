@@ -10,8 +10,8 @@ sources:
   - https://code.claude.com/docs/en/memory#user-level-rules
   - https://code.claude.com/docs/en/memory#exclude-specific-claude-md-files
   - https://code.claude.com/docs/en/settings-reference#claudemdexcludes
-verified-against: 2.1.331
-verified-on: 2026-11-24
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 ---

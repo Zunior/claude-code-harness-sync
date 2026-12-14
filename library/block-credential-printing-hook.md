@@ -9,8 +9,8 @@ sources:
   - https://code.claude.com/docs/en/hooks#exit-code-2
   - https://code.claude.com/docs/en/security#working-with-sensitive-code
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.331
-verified-on: 2026-11-24
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 related:

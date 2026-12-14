@@ -10,8 +10,8 @@ sources:
   - https://code.claude.com/docs/en/memory#storage-location
   - https://code.claude.com/docs/en/memory#when-to-add-to-claude-md
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.332
-verified-on: 2026-11-30
+verified-against: 2.1.346
+verified-on: 2026-12-13
 updated: 2026-11-24
 status: current
 related:
