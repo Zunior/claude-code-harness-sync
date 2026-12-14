@@ -27,6 +27,8 @@ Bash and PowerShell tools:
   project); it never prints a secret value.
 - `LIBRARY.md`: library entry format, sharing rules, decisions. **Read it before noting a practice** (step 6):
   its sharing rules apply to the notes too.
+- `report-answers.js`: the report's answer controls (a tick and a note per row, Send at the end); step 7 inlines
+  it in the page unchanged.
 
 Data in `~/.claude/harness-sync/`: `config.json` (projects, excludes, `library_dir`, private terms, the team
 marketplaces the refresh cards),
@@ -110,18 +112,23 @@ python "${CLAUDE_SKILL_DIR}/inventory.py" --list --json
 
 It lists the projects found that have a harness or memory, from folder names alone (no file is read), numbered,
 each with `label`, `path`, `picked` (in the last pick) and `never_scanned`; `picked_before` is null on a first
-pick. Ask with the first of these that works:
+pick. Every way of asking says the same two things, the second one so it can't be missed: a tick lets this run
+**read** that project's Claude files and propose changes to them; it **changes** a file only after the user has
+seen the report and approved that change (step 8). Ask with the first of these that works:
 
 1. **The checklist panel.** Call `mcp__harness__checklist` (load it with ToolSearch when it is deferred) with
-   `title` "Projects to scan", a `question` saying that the user level and Claude Desktop are always included and
-   that a tick lets this run read and change that project's Claude files, `confirm` "Scan these", and one item per
-   project: `id` its number as a string, `label`, `detail` the path (plus "never scanned" where true), and `picked`
-   as listed, so last time's projects start ticked. The person ticks and unticks, or uses All or None, and confirms.
+   `title` "Projects to scan", `question` "Your personal settings and Claude Desktop are always included. A tick
+   lets this run read that project's Claude files and propose changes to them.", `note` "Nothing is changed in a
+   project unless you approve that change in the report.", `confirm` "Scan these", and one item per project: `id`
+   its number as a string, `label`, `detail` the path (plus "never scanned" where true), and `picked` as listed, so
+   last time's projects start ticked. The person ticks and unticks, or uses All or None, and confirms.
    - `done`: the numbers ticked; an empty list means the user level and Claude Desktop only.
    - `closed`: ask in the chat whether to pick again or stop the run; read no project meanwhile.
    - `unavailable`, or no such tool (the plugin's panel isn't loaded, an older Claude Code, a terminal too narrow
      for it): the question dialog, next.
-2. **The question dialog** (AskUserQuestion, `multiSelect`). It can't show boxes already ticked, so:
+2. **The question dialog** (AskUserQuestion, `multiSelect`; the first question's text carries both sentences,
+   for example "Which projects may this run read? Nothing in them is changed unless you approve it in the
+   report."). It can't show boxes already ticked, so:
    - First pick: one list, "All <n> projects" first, then one option per project (`label`; the path as
      description). Each question holds up to 4 options and the dialog up to 4 questions: spread the projects over
      questions headed "Scan 1/3" and so on, "All" in the first only.
@@ -129,8 +136,8 @@ pick. Ask with the first of these that works:
      "Not scanned last time: tick to add" with "All <n> projects" first among them. Ticking nothing keeps last
      time's pick. A question left with one project gets a second option, "Keep as is".
 3. **A list in the chat**, when the lists don't fit in 4 questions of 4 options, or there is no dialog either: one
-   numbered line per project, `[x]` for last time's; the user answers "ok" (keep), "+2 -3", "all", "none" or
-   "1, 4". Stop until they answer.
+   numbered line per project, `[x]` for last time's, under the same two sentences, the second in bold; the user
+   answers "ok" (keep), "+2 -3", "all", "none" or "1, 4". Stop until they answer.
 
 Save the answer, then say in one chat line how many projects this run covers:
 
@@ -456,29 +463,62 @@ Every row must make sense without its technical details, which stay one click aw
    Skip and why; shared skills that fit but need a marketplace this machine hasn't added; how many projects this
    run covered (step 0); the docs version checked; the library sync line from step 4; and the security check's
    sources.
+10. **Answers** close the report, after everything else: each row, security rows included, carries a tick box
+    "Apply this change" (a shared-skill row: its three ways) and a note box "Anything specific for this one?", and
+    the page ends with a note box for anything else, Tick all, Untick all and **Send my answers to Claude**.
+    `report-answers.js` draws all of it: mark each row's element with `data-row="<n>"` and
+    `data-title="<its plain title>"`, a shared-skill row also with `data-kind="skill"`, the element around a
+    bundle's rows with `data-bundle="<id>"` (it gets a "tick all in this group" button), end the page with an
+    empty `<section id="answers"></section>`, and inline the whole file unchanged in a `<script>` at the end of
+    `<body>`. Send saves the answers in the page's own data (`db`, document `answers/latest`); where the page can't
+    save, it shows them as text to copy into the chat. Nothing in the page applies anything.
 
 Write in the language the user writes to you. The report is a Claude artifact; don't print it in the chat.
 - **Publishing:** follow the Artifact tool's own rules for a new page (it names the design skill or quickstart to
   load first). Write the page to the session's scratchpad and publish it as a new artifact, one per run, titled
-  "Harness sync report YYYY-MM-DD", with a one-sentence description. Step 12 republishes the same file, so the
-  link stays the same. The report stays private: it names projects and paths, so don't offer to share it, and
-  never copy its content into the library.
+  "Harness sync report YYYY-MM-DD", with a one-sentence description. Then declare its `db` capability, as the
+  tool's capability guide says (a new page: publish first, then declare), with the rule
+  `{"db": {"rules": [{"path": "answers", "read": "admin", "write": "admin"}]}}`, so only the user (the owner) and
+  editors read or write the answers. Declaring publishes a new version: use that version from here on. When the
+  tool can't declare it, keep the page as it is: its Send then shows the answers to copy. Step 12 republishes the
+  same file, so the link stays the same. The report stays private: it names projects and paths, so don't offer to
+  share it, and never copy its content into the library.
 - **Chat:** the link, the number of proposed changes and of security findings (with the worst severity), and one
-  request in plain words: "Look through the report, then tell me which numbers to apply: 'all', '1, 3, 5' or
-  'bundle <id>'. You can also ask 'explain 4', change a row, or ask for something of your own." When there are
-  shared-skill rows, add: "For a shared skill, say which way: '6 use', '6 add' or '6 keep'." Then stop until
-  the user answers. A shared-skill row picked without a way is asked about in step 8.
+  request in plain words: "Look through the report: tick the changes you want, add a note where you want one done
+  your way, then press Send at the end and type 'sent' here. You can also answer here: 'all', '1, 3, 5' or
+  'bundle <id>', 'explain 4', a change to a row, or something of your own." When there are shared-skill rows and
+  the user answers in the chat, they say which way: "6 use", "6 add" or "6 keep". Then stop until the user
+  answers. The page can't wake this session: only the user's next message does. A shared-skill row picked without
+  a way is asked about in step 8.
 - **No Artifact tool** in this session (another client, or artifacts turned off): write the same report, in the
   same order, as Markdown to `~/.claude/harness-sync/reports/YYYY-MM-DD.md` (add `-2`, `-3` for a second run that
-  day), with each row's details as an indented list under it; give its path in the chat, and rewrite that file in
-  step 12.
+  day), each row headed `- [ ] <n>. <title>` with an indented `Note:` line and its details as an indented list
+  under it, and the file ending with `Anything else:`. Give its path in the chat and ask the user to tick `[x]`,
+  write notes, save the file and type "sent", or answer in the chat. Rewrite that file in step 12.
 
 ## 8. Confirm before any harness change
 
 The answer may pick rows, change rows, ask what a row means, or ask for changes the report didn't propose. "Explain
 <n>" gets a plain answer in the chat (what changes, why, what could go wrong, what the user would notice
 afterwards), then the same request again. Treat each change of the user's own like a step 5 candidate: choose
-its level and mechanism, and run the impact check when it would go global. Then:
+its level and mechanism, and run the impact check when it would go global.
+
+**Answers sent from the report.** When the user says they sent them ("sent", "done", "submitted"), read the
+report's `answers/latest` document with the Artifact tool's db read (by the report's slug). It holds `rows`, one
+per row: `n`, `title`, `apply` (true when ticked, or a shared-skill row's way is use or add), `way` (use, add, keep
+or null), `note`; then `general` and `submittedAt`. Answers pasted from the page's Copy, or the ticks and notes in
+the Markdown report, read the same way. When nothing is there, say so and ask the user to press Send again or
+paste the copied answers. A later Send replaces the earlier answers, so read again whenever the user says they
+sent again. How to read them:
+
+- ticked rows are the rows picked; a shared-skill row with `keep` is declined;
+- a note is the user's word on that row: a question gets a plain answer, as "explain <n>" does; a wish changes
+  the row (it becomes a changed row, which step 10 may note); a note on a row left unticked that isn't clearly a
+  reason to leave it out is asked about;
+- `general` holds the user's own changes or questions.
+
+The answers come from the user's own private page, but they are still only a pick: everything below happens in
+the chat, as for an answer typed there. Then:
 
 1. Sum up in the chat, in a few lines, what will happen: the row numbers, each changed row, each change of the
    user's own with its target (and where the impact check would put it instead, if that differs), and which
@@ -565,7 +605,8 @@ the chat.
   then a checklist **What you need to do now** (edit Claude Desktop, replace a secret, restart Claude Code,
   `/reload-plugins`, commit the changes in a shared repo); then the security section with what was fixed and what
   still needs the user; then every proposal row marked **Applied** or **Not applied** (with the reason), its
-  details collapsed as in step 7 (files and paths there); the user's own changes; the practices noted for the
+  details collapsed as in step 7 (files and paths there, and the user's note on the row, if any); no answer
+  controls and no `report-answers.js` this time; the user's own changes; the practices noted for the
   library in steps 6 and 10 (plain titles), with the step 7 line on /harness-library-refresh; and, in Details,
   the repos with uncommitted harness changes (`git status --short` in each touched repo) and the docs version
   checked.

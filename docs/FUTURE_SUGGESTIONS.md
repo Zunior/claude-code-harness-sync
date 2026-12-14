@@ -24,6 +24,7 @@ decided.
 | 16 | Skill cards from marketplaces: open points                  | idea                                           |
 | 18 | Guardrail coverage: next steps                              | idea; secret-file practice drafted (item 19)   |
 | 19 | Advanced practices: a tier, not a second skill              | decided 2026-12-12; three entries drafted      |
+| 20 | Report answers that reach the chat by themselves            | idea: needs a way to wake a local session      |
 
 ## 1. Ask users about their biggest pain
 
@@ -298,3 +299,16 @@ guidance). Not built yet.
 - **Candidates for later**, each to be checked against the docs first: turn and budget limits on headless runs,
   PostToolUse checks (lint, typecheck) after edits, a progress file and feature list for long-running work, an
   evaluator with a written rubric, eval suites for shared skills, and telemetry export without prompt content.
+
+## 20. Report answers that reach the chat by themselves
+
+Since 2026-12-14 the report's Send saves the user's ticks and notes in the page's own data, and the user types "sent"
+in the chat so the skill reads them (CURRENT_SKILL.md, step 7). The user asked for Send to go back to the session's
+chat directly. That isn't possible now: a page can't start a turn in a local Claude Code session, and the artifacts
+server's `watch` wakes only cloud sessions, on comments.
+
+- **When it could change.** A Claude Code feature that lets a page or a comment wake a local session, or harness-sync
+  running in a cloud session. Then the step 7 chat line drops "type 'sent'", and step 8 starts when the answers
+  arrive.
+- **Not chosen.** Polling the page's data from the session (no tool waits on it, and a loop would spend turns on
+  nothing), and sending the answers as a comment (a comment is a single text, with no tick per row).

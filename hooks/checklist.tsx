@@ -26,6 +26,7 @@ const INPUT_SCHEMA = {
   properties: {
     title: { type: 'string', description: 'The panel title, a few words.' },
     question: { type: 'string', description: 'One or two sentences above the list: what a tick means.' },
+    note: { type: 'string', description: 'One sentence drawn in bold under the question: the limit the person must not miss.' },
     items: {
       type: 'array',
       minItems: 1,
@@ -61,7 +62,43 @@ function parse(e: Record<string, unknown>): Checklist | string {
     if (it.picked === true) picked.push(it.id)
   }
   const confirm = typeof e.confirm === 'string' && e.confirm.trim() ? e.confirm : 'Done'
-  return { question: e.question, items, picked, confirm }
+  const note = typeof e.note === 'string' && e.note.trim() ? e.note : undefined
+  return { question: e.question, ...(note ? { note } : {}), items, picked, confirm }
+}
+
+// Rows a text takes when wrapped at `columns`: words fill a row, a word wider than the row is cut across rows.
+function rowsOf(text: string, columns: number): number {
+  const width = Math.max(columns, 1)
+  let rows = 1
+  let used = 0
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const need = used ? used + 1 + word.length : word.length
+    if (need <= width) {
+      used = need
+      continue
+    }
+    if (used) rows += 1
+    rows += Math.ceil(word.length / width) - 1
+    used = word.length % width || width
+  }
+
+  return rows
+}
+
+// Whether the whole list, with the question above it and the buttons below, fits the rows the pane has. A list that
+// fits is drawn as it is, the buttons right under its last row; only a longer one scrolls in a part of its own, which
+// takes every row the rest leaves and so pushes the buttons to the pane's foot. One row is kept spare for a guess
+// short of what the surface wraps; if the guess is still short, the pane scrolls as a whole and nothing is lost.
+function fits(list: Checklist, columns: number, bodyRows: number | undefined): boolean {
+  if (!bodyRows || bodyRows < 1) return false
+  const items = list.items.reduce(
+    (sum, it, i) => sum + rowsOf(`${i < 9 ? '9: ' : ''}[x] ${it.label}${it.detail ? `  ${it.detail}` : ''}`, columns - 1),
+    0,
+  )
+  const head = rowsOf(list.question, columns) + (list.note ? rowsOf(list.note, columns) : 0)
+  const foot = 1 + 1 + rowsOf(`All None [ ${list.confirm} ] Cancel`, columns)
+
+  return head + 1 + items + foot + 1 <= bodyRows
 }
 
 function paneId(toolUseId: string | undefined): string {
@@ -94,7 +131,8 @@ export const register: Register = on => {
     const id = paneId(e.tool_use_id)
     const title = typeof (e as { title?: unknown }).title === 'string' ? String((e as { title?: unknown }).title) : 'Checklist'
     await $.state.set({ ...CHECKLIST, id }, list)
-    const pane = { id, title, focus: true, closeOnEscape: true, holdToasts: true, rows: Math.min(list.items.length + 6, 30) } as const
+    const rows = Math.min(list.items.length + (list.note ? 8 : 6), 30)
+    const pane = { id, title, focus: true, closeOnEscape: true, holdToasts: true, rows } as const
     // First open without waiting: a pane left undrawn (a narrow terminal) would hold a waiting call until it is drawn.
     const opened = await $.ui.open(pane)
     if (!opened.isPlaced) {
@@ -133,10 +171,13 @@ export const register: Register = on => {
       await $.ui.close({ id: e.requestId, value: { picked: value ? inOrder(value, value.picked) : [] } })
     }
 
+    const scrolls = !fits(list, e.props.bodyColumns, e.props.scroll?.bodyRows)
+
     return (
       <Box flexDirection="column">
         <Text>{list.question}</Text>
-        <Box flexDirection="column" overflowY="scroll" marginTop={1}>
+        {list.note ? <Text weight="bold">{list.note}</Text> : ''}
+        <Box key={`${e.requestId}-list`} flexDirection="column" marginTop={1} {...(scrolls ? { overflowY: 'scroll' } : {})}>
           {list.items.map((it, i) => (
             <Button
               key={`${e.requestId}-i${i}`}

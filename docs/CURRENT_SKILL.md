@@ -1,8 +1,8 @@
 # Harness Sync: current skill
 
-As of 2026-12-12 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
-team's marketplaces, the `/company-plugins` skill, and the guardrail coverage check; docs and changelog last
-checked up to 2.1.331).
+As of 2026-12-14 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
+team's marketplaces, the `/company-plugins` skill, the guardrail coverage check, and answers ticked and sent from
+the report; docs and changelog last checked up to 2.1.331).
 
 Harness Sync is a pair of Claude Code skills, published as the `harness` plugin in the team's dev catalog
 (`team-marketplace-dev`; commands `/harness:harness-sync` and `/harness:harness-library-refresh`; named
@@ -56,6 +56,7 @@ writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 | `skills/harness-sync/library.py`                   | library lint, index, sync, decisions, dependencies, bundles    | yes           |
 | `skills/harness-sync/library-source.json`          | where the shared library is: repository URL, branch, folder    | yes           |
 | `skills/harness-sync/security.py`                  | read-only security check of every harness; never prints values | yes           |
+| `skills/harness-sync/report-answers.js`            | the report's tick boxes, notes and Send, inlined in each report | yes          |
 | `skills/harness-library-refresh/SKILL.md`          | the refresh procedure                                          | yes           |
 | `hooks/hooks.json`, `hooks/checklist.tsx`          | the checklist panel (a plugin mod) the skills ask with         | yes           |
 | `types/index.d.ts`                                 | the panel's state contract, named in `plugin.json`             | yes           |
@@ -86,7 +87,9 @@ Steps (numbered as in `SKILL.md`):
 
 0. **Pick the projects (step 0,** built 2026-12-09): before any project file is read, `inventory.py --list --json`
    lists the projects found (folder names only) with last time's pick marked, and the user ticks the ones to scan
-   (details in "The project pick" below). `inventory.py --select` saves the pick in `state.json`; every later
+   (details in "The project pick" below). The question says that a tick lets the run read the project and propose
+   changes, and, in bold, that nothing in it changes unless the user approves that change in the report
+   (2026-12-14). `inventory.py --select` saves the pick in `state.json`; every later
    `inventory.py` and `security.py` call takes `--selected`. The user level and Claude Desktop are always scanned.
 1. **Docs:** `changelog.py` prints harness-related changelog lines since the last run and the installed version.
    The built-in `claude-code-guide` agent checks the docs for each item.
@@ -115,10 +118,18 @@ Steps (numbered as in `SKILL.md`):
    exact text, library ids, evidence and risk names sit in a collapsed Details section. No jargon in the visible
    text; unavoidable terms link to a short glossary at the end. Missing prerequisites become earlier rows; bundle
    rows sit together; each row for all projects says how many projects it affects. It is published as a private
-   Claude artifact, one per run ("Harness sync report YYYY-MM-DD"). The chat gets the link and one plain request:
-   which numbers to apply, "explain <n>", changes to a row, or changes of the user's own. Without the Artifact
-   tool, the same report goes to `~/.claude/harness-sync/reports/YYYY-MM-DD.md` instead.
-7. **Confirm (step 8):** "explain <n>" gets a plain answer in the chat first. The skill sums up what will happen
+   Claude artifact, one per run ("Harness sync report YYYY-MM-DD"). Since 2026-12-14 each row has a tick box
+   ("Apply this change"; a shared-skill row has its three ways) and a note box for how the user wants it done, and
+   the report ends with a note for anything else and **Send my answers to Claude**. `report-answers.js`, inlined
+   in the page, draws them; Send saves the answers in the page's own data (`db`, `answers/latest`, readable and
+   writable only by the owner and editors), or, where the page can't save, shows them as text to paste. A page
+   can't wake a local session, so the user types "sent" in the chat. The chat gets the link and one plain request:
+   tick and Send, or answer in the chat (numbers, "explain <n>", changes to a row, changes of the user's own).
+   Without the Artifact tool, the same report goes to `~/.claude/harness-sync/reports/YYYY-MM-DD.md` instead,
+   with `- [ ]` rows and a `Note:` line under each for the user to fill in.
+7. **Confirm (step 8):** answers sent from the report are read from the page's data: ticked rows are picked, a
+   note is a question (answered like "explain <n>") or a wish that changes the row, and the closing note holds the
+   user's own changes. "explain <n>" gets a plain answer in the chat first. The skill sums up what will happen
    and which outside folders the edits touch, asks "Is
    there anything you want adjusted before I start?" until the answer is no, then asks "Are you sure you want to
    start the adjustments?". On no, no harness file changes, and the next run finds the same changes again.
@@ -152,7 +163,10 @@ run shows last time's pick already ticked, and the refresh offers only projects 
   token saves nothing. The pick is `selection` in `state.json`: the date and the project paths.
 - **Asking, first choice: the checklist panel.** The plugin's mod (`hooks/checklist.tsx`) registers a tool,
   `mcp__harness__checklist`. The skill calls it with the items and which start ticked; a panel opens beside the
-  chat with a row per project (`[x]`/`[ ]`, keys 1-9), All (a), None (n), the confirm button (d) and Cancel. The
+  chat with the question, an optional `note` in bold under it, a row per project (`[x]`/`[ ]`, keys 1-9), All (a),
+  None (n), the confirm button (d) and Cancel. The buttons sit right under the last row: the list scrolls in a part
+  of its own only when the pane is too short for it, since such a part takes every free row and, docked beside a
+  fullscreen transcript, pushed the buttons to the bottom of the screen (fixed 2026-12-14). The
   tool waits for the answer and returns it as JSON text: `done` with the ticked ids, `closed`, or `unavailable`
   with a reason. It opens the pane once to learn whether it is drawn, then opens the same pane again with
   `wait`, which resolves at the close and doesn't count against the hook's time limit. Found in the first live
@@ -468,6 +482,13 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   for secrets but nothing on reading secret files; destructive-git guards only in personal settings for two pushed
   repositories; one hook left for Claude to open. No `guardrail-weak` finding: the guards here fail closed on both
   shells.
+- 2026-12-14: the panel's buttons right under the list, its bold `note`, and answers sent from the report. The
+  panel passes `claude plugin validate --strict` and 10 tests in `claude plugin test` (new: a short list in a tall
+  dock draws no scroll part, a long list does, rows that wrap in a narrow dock count double, the note is kept and
+  drawn bold). `report-answers.js` was tested in a browser on a sample report: controls on every row, the group
+  button, the draft kept, Send with no `db` (the copy box opens with the answers as text) and with a stand-in `db`
+  (saved as `answers/latest`; the last answers come back on reload). Not tried yet: a real report with the `db`
+  capability declared, and the panel in a terminal docked beside a fullscreen transcript.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel, and the panel in a terminal (its round trip returned
   an answer in VS Code on 2026-12-09); a full run of either skill with the pick.

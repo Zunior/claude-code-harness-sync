@@ -18,7 +18,7 @@ const LIST = {
   confirm: 'Done',
 }
 
-function pane(surface: 'terminal' | 'vscode') {
+function pane(surface: 'terminal' | 'vscode', bodyRows = 20) {
   return {
     plugin: 'harness',
     component: 'Pane',
@@ -29,14 +29,14 @@ function pane(surface: 'terminal' | 'vscode') {
       isFocused: true,
       bodyColumns: 70,
       placement: 'dock',
-      scroll: { offset: 0, bodyRows: 20 },
+      scroll: { offset: 0, bodyRows },
       view: {},
     },
   } as const
 }
 
 // The tests stand for the engine: they answer the module's state reads and writes, opens and closes.
-function engine(on: Parameters<TestBody>[1], seed?: typeof LIST) {
+function engine(on: Parameters<TestBody>[1], seed?: typeof LIST & { note?: string }) {
   let stored: unknown = seed
   let version = seed ? 1 : 0
   const closes: unknown[] = []
@@ -87,6 +87,35 @@ test('All, None, and Cancel closes with no value', async ($, on) => {
   await ui.unmount()
 })
 
+test('a list that fits a tall dock has no scroll part, so the buttons sit right under it; the note is bold', async ($, on) => {
+  engine(on, { ...LIST, note: 'Nothing changes unless you approve it.' })
+  const ui = await $.ui.mount(pane('terminal', 60))
+  expect((await ui.find({ key: `${ID}-list` }))?.props.overflowY).toBeUndefined()
+  expect((await ui.find({ type: 'Text', text: 'Nothing changes unless you approve it.' }))?.props.weight).toBe('bold')
+  await ui.unmount()
+})
+
+test('a list longer than the pane scrolls in a part of its own, the buttons kept in view', async ($, on) => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, label: `project-${i}`, detail: `C:/work/project-${i}` }))
+  engine(on, { ...LIST, items, picked: [] })
+  const ui = await $.ui.mount(pane('terminal', 20))
+  expect((await ui.find({ key: `${ID}-list` }))?.props.overflowY).toBe('scroll')
+  expect(await ui.find({ key: `${ID}-done` })).toBeDefined()
+  await ui.unmount()
+})
+
+test('rows that wrap in a narrow dock count as more than one', async ($, on) => {
+  const items = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, label: `project-${i}`, detail: `C:/Users/someone/source/repos/project-${i}` }))
+  engine(on, { ...LIST, items, picked: [] })
+  // 8 rows of about 50 cells: whole at 70 columns in 20 rows, two rows each at 30 columns.
+  const wide = await $.ui.mount(pane('terminal', 20))
+  expect((await wide.find({ key: `${ID}-list` }))?.props.overflowY).toBeUndefined()
+  await wide.unmount()
+  const narrow = await $.ui.mount({ ...pane('terminal', 20), props: { ...pane('terminal', 20).props, bodyColumns: 30 } })
+  expect((await narrow.find({ key: `${ID}-list` }))?.props.overflowY).toBe('scroll')
+  await narrow.unmount()
+})
+
 test('no panel here: the call answers unavailable at once', async ($, on) => {
   engine(on)
   on('ui.open', () => ({ value: { isPlaced: false, reason: 'no-surface' } }))
@@ -98,7 +127,7 @@ test('no panel here: the call answers unavailable at once', async ($, on) => {
 })
 
 test('Done: the call opens, then waits on the pane, and answers the ticks in list order', async ($, on) => {
-  engine(on)
+  const kit = engine(on)
   const waits: boolean[] = []
   on('ui.open', (_, e) => {
     waits.push(e.wait === true)
@@ -107,9 +136,10 @@ test('Done: the call opens, then waits on the pane, and answers the ticks in lis
   })
   await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
 
-  const answer = await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_4', question: 'Which?', items: ITEMS })
+  const answer = await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_4', question: 'Which?', note: 'Read only.', items: ITEMS })
   expect(answer.result).toBe('{"status":"done","picked":["a","c"]}')
   expect(waits).toEqual([false, true])
+  expect((kit.stored() as { note?: string }).note).toBe('Read only.')
 })
 
 test('closed by the person: no value, so nothing picked', async ($, on) => {
