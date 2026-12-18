@@ -1,11 +1,12 @@
 # Security check: patterns and sources
 
-As of 2026-12-12. This page covers the sources `skills/harness-sync/security.py` follows beyond OWASP's LLM and
-Agentic lists, the secret formats it recognises today, 40 formats and checks to add later, and the guardrail
-coverage check. How a run uses the check is in [CURRENT_SKILL.md](CURRENT_SKILL.md#security-check).
+As of 2026-12-18. This page covers the sources `skills/harness-sync/security.py` follows beyond OWASP's LLM and
+Agentic lists, the secret formats it recognises today, 40 formats and checks to add later, the guardrail coverage
+check, and the check of installed plugins. How a run uses the check is in
+[CURRENT_SKILL.md](CURRENT_SKILL.md#security-check).
 
 The first version named its findings after the OWASP Top 10 for LLM Applications and the OWASP Top 10 for Agentic
-Applications 2026. Four more sources were added on the same day, and a fifth on 2026-12-12:
+Applications 2026. Four more sources were added on the same day, a fifth on 2026-12-12 and a sixth on 2026-12-18:
 
 | # | Pattern                                    | What it adds                                         | Built as                                                       |
 |---|--------------------------------------------|------------------------------------------------------|----------------------------------------------------------------|
@@ -14,6 +15,7 @@ Applications 2026. Four more sources were added on the same day, and a fifth on 
 | 3 | CWE                                        | a weakness type on every finding                     | a label on every finding                                       |
 | 4 | More secret formats                        | 32 more formats (Azure, Microsoft, Google Cloud, build tools, registries and databases first, chosen with a survey of the team's repositories), wider matching for secret names, connection URLs, PGP keys and Slack tokens, and credential files found by name | patterns in the script |
 | 5 | Guardrail coverage (OWASP AI agent cheat sheets, the OpenSSF Scorecard method) | a warning for each place with no guard against printing secrets, reading secret files or commands that can't be undone, and for each guard wired so it may not run | script checks `guardrail-missing` and `guardrail-weak`; Claude opens the guard hooks the script can't judge by name |
+| 6 | Installed plugins (OWASP Supply Chain, ASI04, MCP04) | the plugins from catalogs other than the company's and Anthropic's, each version once, in what runs | script checks `plugin-*` plus the user-level checks on plugin files; Claude confirms each line ([section 6](#6-installed-plugins)) |
 
 ## 1. The lethal trifecta and the Agents Rule of Two
 
@@ -87,11 +89,14 @@ report shows it only in each row's folded details.
 | `skip-bypass-prompt`                                                                                                                        | CWE-356 Missing User Interaction for Potentially Unsafe Action                           |
 | `any-shell-command`, `interpreter-allowed`, `network-command-allowed`, `destructive-command-allowed`, `write-anywhere`, `wide-folder-access`, `skill-any-shell` | CWE-732 Incorrect Permission Assignment for Critical Resource         |
 | `fetch-any-site`, `hook-outside-text`, `outside-instructions`                                                                               | CWE-1427 Improper Neutralization of Input Used for LLM Prompting                         |
-| `all-project-mcp-approved`, `hook-script-in-temp`                                                                                           | CWE-829 Inclusion of Functionality from Untrusted Control Sphere                         |
-| `mcp-unpinned`, `hook-download-run`, `text-download-run`                                                                                    | CWE-494 Download of Code Without Integrity Check                                         |
+| `all-project-mcp-approved`, `hook-script-in-temp`, `plugin-remote-mcp`                                                                      | CWE-829 Inclusion of Functionality from Untrusted Control Sphere                         |
+| `mcp-unpinned`, `hook-download-run`, `text-download-run`, `plugin-download-run`                                                             | CWE-494 Download of Code Without Integrity Check                                         |
 | `mcp-plain-http`                                                                                                                            | CWE-319 Cleartext Transmission of Sensitive Information                                  |
 | `hook-eval`                                                                                                                                 | CWE-95 Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection') |
 | `third-party-plugins`                                                                                                                       | CWE-1357 Reliance on Insufficiently Trustworthy Component                                |
+| `plugin-hook-sends`, `plugin-sends-out`                                                                                                     | CWE-201 Insertion of Sensitive Information Into Sent Data                                |
+| `plugin-secrets-out`                                                                                                                        | CWE-200 Exposure of Sensitive Information to an Unauthorized Actor                       |
+| `plugin-reads-secrets`                                                                                                                      | CWE-522 Insufficiently Protected Credentials                                             |
 | `rule-of-two`                                                                                                                               | CWE-1427; CWE-200 Exposure of Sensitive Information to an Unauthorized Actor             |
 | `guardrail-missing`, `guardrail-weak`                                                                                                       | one entry per gap the finding lists, see [section 5](#cwe-and-risk-names)                |
 
@@ -111,7 +116,8 @@ CWE 5.0 renamed CWE-356 on 2026-10-28. Its old name was "Product UI does not War
 - **Key names:** in settings `env` and in MCP `env` and `headers`, a key named like a token, secret, password, API
   key, credential or cookie that holds a literal value is reported as a secret.
 - **MCP specifics:** `--token=` and `--api-key=` style arguments; `token=`, `key=` and `sig=` in server URLs; a
-  literal `Authorization` header.
+  login in a server's URL (`https://<token>@host`, `https://user:password@host`; not a `${VAR}` reference, and not
+  a user name under 8 characters with no password), also in an HTTP hook's URL; a literal `Authorization` header.
 - **Credential files by name:** `.netrc`, `.pgpass`, `.git-credentials`, `id_rsa` and other SSH private keys,
   `*.ppk`, `*.pfx`, `*.p12`, `*.jks` and `*.keystore` in skill and hook folders are reported without being read.
   They count as a possible secret.
@@ -127,7 +133,10 @@ CWE 5.0 renamed CWE-356 on 2026-10-28. Its old name was "Product UI does not War
   - a known format in a file tracked in a git repository with a remote is Critical, since it is treated as exposed;
   - a secret in a committed file is High;
   - a possible secret is at most High.
-- **Never shown:** the script names the key and the kind of secret, never the value.
+- **Never shown:** the script names the key and the kind of secret, never the value. Where it quotes a rule, a
+  command or an address, it masks known formats, the value after a secret-like name (`name=`, `name: `,
+  `"name": "`, `--name value`, `Authorization: Bearer|Basic|token ...`) and the login part of any address
+  (`https://***@host`); `inventory.py` masks hook commands the same way.
 
 Five gaps were found while this page was written and fixed the same day, with test lines for each and lines that
 must stay quiet. Files with no extension (`.env`, `.npmrc`, `Dockerfile`) were not read at all before the same
@@ -408,6 +417,51 @@ and ASI03 Identity and Privilege Abuse.
 - Commands Claude runs in other repositories, and file types a project's own scanner skips.
 - Plugin hook modules (`modules` in a plugin's `hooks.json`): a script can't see what they refuse.
 - Guards that live outside Claude Code (a secrets manager that never writes files, an endpoint agent).
+
+## 6. Installed plugins
+
+Built on 2026-12-18 ([FUTURE_SUGGESTIONS.md](FUTURE_SUGGESTIONS.md), item 12). A plugin runs code on the user's
+machine, so a bad or taken-over plugin is a supply-chain risk (LLM Supply Chain; ASI04 Agentic Supply Chain
+Vulnerabilities; MCP04 Software Supply Chain Attacks & Dependency Tampering). The user can't edit a plugin, only turn
+it off, uninstall it or tell its author, so every plugin finding gets that as its fix.
+
+**Which plugins.** Those that are on (`enabledPlugins`, later settings files winning) at the user level or in a
+picked project, except plugins from the company's own catalogs (`team_marketplaces` in `config.json`) and from
+Anthropic's (a catalog whose source repository is under `anthropics/`): the user's decision, 2026-12-18. Each version
+is checked once: `inventory.py --record` saves the versions in `state.json` (`plugins_checked`), and later runs list
+them as unchanged until a new version is installed (`--all-plugins` checks them again).
+
+**What is read** is what runs, at the places the plugin reference names
+(https://code.claude.com/docs/en/plugins/manifest-reference, https://code.claude.com/docs/en/plugins/components):
+hooks (`hooks/hooks.json` and the manifest's `hooks`), MCP servers (`.mcp.json` and `mcpServers`), LSP servers
+(`.lsp.json` and `lspServers`), monitors (`monitors/monitors.json`, or `experimental.monitors`), executables in `bin/`
+(on the Bash tool's PATH while the plugin is on), and skills and commands with the scripts in a skill's folder and
+the scripts hooks, servers and monitors start. Not read, and named in the output: bundled code (`node_modules`,
+`dist`, `build`, `vendor` and similar folders, minified files, files with lines over 2,000 characters, binaries),
+MCP bundles (`.mcpb`, `.dxt`) and bundle addresses. Agents are only counted: a plugin's agents can't set
+`permissionMode`, hooks or MCP servers (https://code.claude.com/docs/en/sub-agents). The docs define no
+plugin-root `settings.json`, so none is read.
+
+**The checks.** The user-level checks run on the plugin's files (secrets written in, hooks that download and run
+code or feed outside text into the session, MCP servers unpinned or over plain HTTP, skills and commands that
+pre-approve any shell command), plus these:
+
+| Check                  | Severity | Finds                                                                       |
+|------------------------|----------|-----------------------------------------------------------------------------|
+| `plugin-download-run`  | High     | a script, monitor or server command that downloads code and runs it at once |
+| `plugin-hook-sends`    | High     | an HTTP hook to an outside address: every matched event's details go there  |
+| `plugin-secrets-out`   | High     | a script that both reads secrets and makes network calls                    |
+| `plugin-sends-out`     | Medium   | a script that makes network calls, with the addresses written in it         |
+| `plugin-reads-secrets` | Medium   | a script that reads a secret file or all environment variables              |
+| `plugin-remote-mcp`    | Medium   | an MCP server at an address outside this machine                            |
+
+Comment lines don't count, an address without a dot (`host`) counts as a placeholder, and a secret file only named
+(a list of files to protect) doesn't count as reading it. On the maintainer's machine on 2026-12-18 the three
+company plugins, checked once for calibration (normally skipped), gave five Medium network-call findings (all real
+calls), one possible secret to confirm and nothing High; the one plugin checked for real gave nothing.
+
+**Not checked:** workflows, output styles and themes (no code that runs on the machine), what a network call sends,
+code inside bundles, and plugins from the skipped catalogs.
 
 ## Sources
 

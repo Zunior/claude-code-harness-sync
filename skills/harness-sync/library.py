@@ -13,10 +13,12 @@ Usage:
   python library.py matrix [--target T] [--revised]
   python library.py deps ID --target T            # what ID requires, and whether T has it
   python library.py bundle ID --target T          # a bundle's practices in apply order, and what T has
-  python library.py decide ID TARGET STATUS [--reason TEXT]
+  python library.py decide ID TARGET STATUS [--reason TEXT] [--item TEXT]
       ID: a practice or a skill card
       TARGET: "user" (user level), "desktop" (Claude Desktop config) or a project path
       STATUS: applied | declined | not-applicable | proposed
+      --item: one use of the practice, decided on its own (the instruction a proposed check is for); without
+              it the decision is for the practice at that target
   python library.py sync [--no-fetch]             # bring the shared library's new and changed entries into
                                                   # the local copy; local edits are kept
   python library.py marketplaces                  # the marketplaces added here, the saved team pick marked
@@ -72,6 +74,8 @@ PLUGIN_VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
 CATEGORIES = {"claude-md", "rules", "skills", "agents", "hooks", "settings", "permissions", "memory", "mcp",
               "plugins", "workflow", "models", "context"}
 LEVELS = {"global", "project", "either"}
+# baseline (the default) is proposed in every run; advanced only in an advanced run (harness-sync --advanced)
+TIERS = {"baseline", "advanced"}
 STATUSES = {"current", "superseded", "retired"}
 DECISIONS = {"applied", "declined", "not-applicable", "proposed"}
 SECTIONS = ["## Practice", "## Why", "## How"]
@@ -181,9 +185,24 @@ def as_list(v: str | None) -> list[str]:
 
 
 def latest_decisions(dec: Path) -> dict[tuple[str, str], dict]:
+    """The latest decision per practice and target. A decision on one item (--item) is not one on the practice."""
     latest: dict[tuple[str, str], dict] = {}
     for d in load_decisions(dec):
-        latest[(d.get("practice"), d.get("target"))] = d  # file order = time order; last wins
+        if not d.get("item"):
+            latest[(d.get("practice"), d.get("target"))] = d  # file order = time order; last wins
+    return latest
+
+
+def item_key(item: str) -> str:
+    return " ".join(str(item).lower().split())
+
+
+def latest_items(dec: Path) -> dict[tuple[str, str, str], dict]:
+    """The latest decision per practice, target and item (decide --item), items compared without case and spacing."""
+    latest: dict[tuple[str, str, str], dict] = {}
+    for d in load_decisions(dec):
+        if d.get("item"):
+            latest[(d.get("practice"), d.get("target"), item_key(d["item"]))] = d
     return latest
 
 
@@ -214,6 +233,16 @@ def unmet_requires(pid: str, target: str, es: dict, latest: dict) -> list[str]:
 
 # ---------- commands ----------
 
+def tier_tag(fm: dict) -> str:
+    """", advanced" for an advanced practice; nothing for baseline, the default, so those lines stay as they were."""
+    return ", advanced" if fm.get("tier") == "advanced" else ""
+
+
+def advanced_count(es: list) -> str:
+    n = sum(1 for _, fm, _ in es if fm.get("tier") == "advanced")
+    return f"; {n} advanced (proposed only in an advanced run)" if n else ""
+
+
 def cmd_list(lib: Path, older_than: str | None) -> int:
     es = entries(lib)
     if not es:
@@ -226,7 +255,7 @@ def cmd_list(lib: Path, older_than: str | None) -> int:
             continue
         shown += 1
         print(f"- {fm.get('id', p.stem)} [{fm.get('category', '?')}, {fm.get('level', '?')}, "
-              f"{fm.get('status', '?')}] verified {va} on {fm.get('verified-on', '?')}, "
+              f"{fm.get('status', '?')}{tier_tag(fm)}] verified {va} on {fm.get('verified-on', '?')}, "
               f"updated {fm.get('updated', '?')}: {fm.get('title', '')}")
     bs = bundles(lib)
     if bs:
@@ -257,6 +286,37 @@ def private_terms(cfg: dict) -> list[str]:
     return sorted(set(terms), key=str.lower)
 
 
+def sharing_scanner(cfg: dict):
+    """Sharing safety, for `check` and for the plugin repository's own check of its skill text: a function
+    (rel, text, get_line_ok=False) -> problems, one per thing that ties the text to a machine, person, client or
+    network. A skill card's `get:` line may name a plugin and its marketplace (get_line_ok); nothing else may."""
+    terms = private_terms(cfg)
+    term_res = [(t, re.compile(rf"(?i)(?<![A-Za-z0-9]){re.escape(t)}(?![A-Za-z0-9])")) for t in terms]
+    extra_hosts = [h.lower() for h in cfg.get("private_hosts", [])]
+
+    def scan(rel: str, text: str, get_line_ok: bool = False) -> list[str]:
+        problems: list[str] = []
+        for n, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+            for rx, what in ((ABS_PATH, "absolute path"), (EMAIL, "email address"), (IPV4, "IP address"),
+                             (SECRET, "credential-like value")):
+                m = rx.search(line)
+                if m:
+                    problems.append(f"{rel}:{n}: {what} '{m.group(0)[:60]}' - use a placeholder")
+            for m in URL.finditer(line):
+                shown = m.group(1).lower().rsplit("@", 1)[-1]  # without its user part: a token may sit there
+                host = re.sub(r":\d*$", "", shown)  # and compared without its port, so `.internal$` still matches
+                if PRIVATE_HOSTS.search(host) or any(host == h or host.endswith("." + h) for h in extra_hosts):
+                    problems.append(f"{rel}:{n}: private/internal URL host '{shown}'")
+            if get_line_ok and line.startswith("get:") and GET.match(line[len("get:"):].strip()):
+                continue
+            for t, rx in term_res:
+                if rx.search(line):
+                    problems.append(f"{rel}:{n}: private term '{t}' (client, project, person or host name)")
+        return problems
+
+    return scan
+
+
 def cmd_check(lib: Path, cfg: dict) -> int:
     problems: list[str] = []
     es = entries(lib)
@@ -278,30 +338,10 @@ def cmd_check(lib: Path, cfg: dict) -> int:
 
     for n in sorted(i for i in ids if i):
         visit(n, [])
-    terms = private_terms(cfg)
-    term_res = [(t, re.compile(rf"(?i)(?<![A-Za-z0-9]){re.escape(t)}(?![A-Za-z0-9])")) for t in terms]
-    extra_hosts = [h.lower() for h in cfg.get("private_hosts", [])]
+    sharing = sharing_scanner(cfg)
 
     def scan(rel: str, text: str, get_line_ok: bool = False) -> None:
-        """Sharing safety: nothing that ties the file to a machine, person, client or network.
-
-        A skill card's `get:` line may name a plugin and its marketplace (get_line_ok); nothing else may.
-        """
-        for n, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
-            for rx, what in ((ABS_PATH, "absolute path"), (EMAIL, "email address"), (IPV4, "IP address"),
-                             (SECRET, "credential-like value")):
-                m = rx.search(line)
-                if m:
-                    problems.append(f"{rel}:{n}: {what} '{m.group(0)[:60]}' - use a placeholder")
-            for m in URL.finditer(line):
-                host = m.group(1).lower()
-                if PRIVATE_HOSTS.search(host) or any(host == h or host.endswith("." + h) for h in extra_hosts):
-                    problems.append(f"{rel}:{n}: private/internal URL host '{host}'")
-            if get_line_ok and line.startswith("get:") and GET.match(line[len("get:"):].strip()):
-                continue
-            for t, rx in term_res:
-                if rx.search(line):
-                    problems.append(f"{rel}:{n}: private term '{t}' (client, project, person or host name)")
+        problems.extend(sharing(rel, text, get_line_ok))
 
     def dated(rel: str, fm: dict) -> None:
         if fm.get("status") and fm["status"] not in STATUSES:
@@ -329,6 +369,13 @@ def cmd_check(lib: Path, cfg: dict) -> int:
             problems.append(f"{rel}: category '{fm['category']}' not in {sorted(CATEGORIES)}")
         if fm.get("level") and fm["level"] not in LEVELS:
             problems.append(f"{rel}: level '{fm['level']}' not in {sorted(LEVELS)}")
+        if fm.get("tier") and fm["tier"] not in TIERS:
+            problems.append(f"{rel}: tier '{fm['tier']}' not in {sorted(TIERS)}")
+        elif fm.get("tier", "baseline") == "baseline":
+            advanced = [r for r in as_list(fm.get("requires")) if by_id.get(r, {}).get("tier") == "advanced"]
+            if advanced:
+                problems.append(f"{rel}: a baseline practice requires advanced {', '.join(advanced)}, which a basic "
+                                f"run doesn't propose: mark it advanced too, or drop the requirement")
         dated(rel, fm)
         if fm.get("status") == "superseded":
             sb = fm.get("superseded-by", "")
@@ -457,7 +504,8 @@ def cmd_index(lib: Path) -> int:
              "Generated by `library.py index` - do not edit by hand. One file per practice; format and rules",
              "in LIBRARY.md of the harness-sync skill.", "",
              f"{len(es)} practices: " + ", ".join(
-                 f"{sum(1 for _, fm, _ in es if fm.get('status') == s)} {s}" for s in sorted(STATUSES)), ""]
+                 f"{sum(1 for _, fm, _ in es if fm.get('status') == s)} {s}" for s in sorted(STATUSES))
+             + advanced_count(es), ""]
     bs = bundles(lib)
     if bs:
         lines += ["## Bundles", "", "Practices that work together; adopt them as a set.", ""]
@@ -486,7 +534,8 @@ def cmd_index(lib: Path) -> int:
             status = "" if fm.get("status") == "current" else f" **{fm.get('status')}**"
             when = " ".join(fm.get("applies-when", "").split())
             req = as_list(fm.get("requires"))
-            lines.append(f"- [{fm.get('title', p.stem)}]({p.name}){status} - {fm.get('level', '?')}, "
+            tier = " (advanced)" if fm.get("tier") == "advanced" else ""
+            lines.append(f"- [{fm.get('title', p.stem)}]({p.name}){status}{tier} - {fm.get('level', '?')}, "
                          f"{fm.get('mechanism', '?')}; applies when: {when}"
                          + (f"; requires: {', '.join(req)}" if req else ""))
         lines.append("")
@@ -514,21 +563,27 @@ def load_decisions(path: Path) -> list[dict]:
     return out
 
 
-def cmd_decide(lib: Path, dec: Path, pid: str, target: str, status: str, reason: str) -> int:
+def cmd_decide(lib: Path, dec: Path, pid: str, target: str, status: str, reason: str,
+               item: str | None = None) -> int:
     if pid not in {fm.get("id") for _, fm, _ in entries(lib) + cards(lib)}:
         sys.exit(f"No library entry or skill card with id '{pid}' in {lib}")
     if status not in DECISIONS:
         sys.exit(f"STATUS must be one of {sorted(DECISIONS)}")
+    if item is not None and not item.strip():
+        sys.exit("ITEM must not be empty: leave --item out to decide on the practice itself")
     t = norm_target(target)
     if t not in ("user", "desktop") and not os.path.isdir(t):
         sys.exit(f"TARGET must be 'user', 'desktop' or an existing project folder: {t}")
     rec = {"date": date.today().isoformat(), "practice": pid, "target": t, "status": status}
+    if item is not None:
+        rec["item"] = " ".join(item.split())
     if reason:
         rec["reason"] = reason
     dec.parent.mkdir(parents=True, exist_ok=True)
     with dec.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    print(f"Recorded: {pid} -> {t}: {status}" + (f" ({reason})" if reason else ""))
+    what = pid + (f" [{rec['item']}]" if item is not None else "")
+    print(f"Recorded: {what} -> {t}: {status}" + (f" ({reason})" if reason else ""))
     return 0
 
 
@@ -553,7 +608,8 @@ def cmd_deps(lib: Path, dec: Path, pid: str, target: str) -> int:
                 how = "MISSING" + (f" ({d['status']} {d.get('date')}"
                                    + (f": {d['reason']}" if d.get("reason") else "") + ")" if d else "")
             extra = f", superseded by {fm.get('superseded-by')}" if fm.get("status") == "superseded" else ""
-            print(f"{'    ' * depth}- {r} [{fm.get('level', '?')}, {fm.get('status', '?')}{extra}]: {how}")
+            print(f"{'    ' * depth}- {r} [{fm.get('level', '?')}, {fm.get('status', '?')}{extra}{tier_tag(fm)}]: "
+                  f"{how}")
             if r not in seen:
                 seen.add(r)
                 walk(r, depth + 1)
@@ -593,7 +649,7 @@ def cmd_bundle(lib: Path, dec: Path, bid: str, target: str) -> int:
             elif fm.get("level") == "project" and t in ("user", "desktop"):
                 how += " -> belongs in each project"
         opt = ", optional" if pid in optional and pid not in practices else ""
-        rows.append(f"{i}. {pid} [{fm.get('level', '?')}{opt}]: {how}")
+        rows.append(f"{i}. {pid} [{fm.get('level', '?')}{opt}{tier_tag(fm)}]: {how}")
     print(f"{bid} for {t}: {have} of {len(order)} in place [{b.get('status', '?')}]: {b.get('title', '')}")
     print("\n".join(rows))
     return 0
@@ -603,13 +659,15 @@ def cmd_matrix(lib: Path, dec: Path, target: str | None, revised_only: bool) -> 
     es = {fm.get("id"): fm for _, fm, _ in entries(lib)}
     es.update({fm.get("id"): {**fm, "level": "skill card"} for _, fm, _ in cards(lib)})
     latest = latest_decisions(dec)
+    items = latest_items(dec)
     want = norm_target(target) if target else None
     rows = 0
     for pid in sorted(es):
         fm = es[pid]
         decs = [d for (p, t), d in latest.items() if p == pid and (not want or t == want)]
+        decs += [d for (p, t, _i), d in items.items() if p == pid and (not want or t == want)]
         out = []
-        for d in sorted(decs, key=lambda x: x["target"]):
+        for d in sorted(decs, key=lambda x: (x["target"], item_key(x.get("item", "")))):
             revised = fm.get("updated", "") > d.get("date", "") and d.get("status") in ("applied", "declined")
             if revised_only and not revised:
                 continue
@@ -618,11 +676,13 @@ def cmd_matrix(lib: Path, dec: Path, target: str | None, revised_only: bool) -> 
                 unmet = unmet_requires(pid, d["target"], es, latest)
                 flag += f"  REQUIRES UNMET: {', '.join(unmet)}" if unmet else ""
             why = f" ({d['reason']})" if d.get("reason") else ""
-            out.append(f"    {d['target']}: {d['status']} {d['date']}{why}{flag}")
+            item = f" [{' '.join(str(d['item']).split())}]" if d.get("item") else ""
+            out.append(f"    {d['target']}{item}: {d['status']} {d['date']}{why}{flag}")
         if revised_only and not out:
             continue
         rows += 1
-        print(f"{pid} [{fm.get('status', '?')}, {fm.get('level', '?')}, updated {fm.get('updated', '?')}]")
+        print(f"{pid} [{fm.get('status', '?')}, {fm.get('level', '?')}{tier_tag(fm)}, "
+              f"updated {fm.get('updated', '?')}]")
         print("\n".join(out) if out else "    no decisions yet")
     if not rows:
         print("Nothing to show." if es else f"Library {lib} is empty.")
@@ -1150,6 +1210,7 @@ def main() -> int:
     p_d.add_argument("target")
     p_d.add_argument("status")
     p_d.add_argument("--reason", default="")
+    p_d.add_argument("--item", help="one use of the practice, decided on its own (the instruction a check is for)")
     p_s = sub.add_parser("sync")
     p_s.add_argument("--no-fetch", action="store_true", help="use the installed plugin's copy, don't run git")
     p_mk = sub.add_parser("marketplaces")
@@ -1179,7 +1240,7 @@ def main() -> int:
         return cmd_sync(lib, cfg, args.no_fetch)
     if args.cmd == "marketplaces":
         return cmd_marketplaces(lib, cfg, args.names, args.plugin, args.fetch_to, args.team)
-    return cmd_decide(lib, dec, args.id, args.target, args.status, args.reason)
+    return cmd_decide(lib, dec, args.id, args.target, args.status, args.reason, args.item)
 
 
 if __name__ == "__main__":

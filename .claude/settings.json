@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "ask": [
+      "Edit(/.claude-plugin/plugin.json)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/repo_check.py", "--hook", "stop"],
+            "timeout": 60,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ]
+  }
+}

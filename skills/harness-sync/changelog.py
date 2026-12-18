@@ -125,7 +125,7 @@ def main() -> int:
             sys.exit(f"{STATE} is not valid JSON; fix or remove it before --mark (it also holds the file snapshot)")
         state.update(last_changelog_version=args.mark, last_run=date.today().isoformat())
         STATE.parent.mkdir(parents=True, exist_ok=True)
-        STATE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        STATE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8", newline="\n")
         print(f"Recorded {args.mark} ({state['last_run']}) in {STATE}")
         return 0
 

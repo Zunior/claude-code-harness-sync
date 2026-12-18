@@ -85,6 +85,7 @@ Optional: known traps, platform differences (Windows/macOS/Linux), interactions 
 |--------------------|--------------------------------------------------------------------------------------------|
 | `category`         | claude-md, rules, skills, agents, hooks, settings, permissions, memory, mcp, plugins, workflow, models, context |
 | `level`            | `global`: about the person or the machine, and safe in every project; `project`: about a kind of project or work; `either`: depends on the user's project mix (harness-sync's impact check decides) |
+| `tier`             | optional: `baseline` (the default, written by leaving the field out) or `advanced`; see Tiers below |
 | `mechanism`        | the concrete harness feature: "CLAUDE.md line", "rule with paths:", "skill", "Stop hook"... |
 | `applies-when`     | a condition testable from the harness files and the machine (OS, shells, mechanisms in use), never from a project's code |
 | `sources`          | docs URLs, public article URLs, "user suggestion (date)", "harvested from a user harness (date)" |
@@ -126,6 +127,23 @@ Optional: known traps, platform differences (Windows/macOS/Linux), interactions 
 - **Never delete entries.** Mark them `superseded` or `retired` with the reason in the body, so the same idea is
   not added again later.
 
+## Tiers
+
+Not everybody needs everything. harness-sync splits its report in two: part 1, for everyone, holds the
+security findings and the baseline practices; part 2 holds the advanced ones, and only an advanced run
+(`harness-sync --advanced`, or the `harness-sync-advanced` skill) proposes them. A basic run counts the
+advanced practices that apply in one line, judged from their `INDEX.md` line, without reading them in full.
+
+- **`advanced`:** a technique that changes how the user steers Claude and pays off mainly for people who use
+  Claude Code a lot and can look after hooks or restructured instructions: a correction turned into a check, a
+  CLAUDE.md rebuilt as a map that points to rules, skills and docs, an evaluator with a written rubric.
+- **`baseline`** (leave the field out): everything else, and always what protects secrets and data, prevents
+  lost work, or keeps the harness correct and tidy, and what someone who isn't a developer can accept with
+  nothing new to learn. Security practices are never advanced.
+- **Requirements follow the tier:** an advanced practice may require baseline ones; a baseline practice can't
+  require an advanced one, because a basic run would propose it without its requirement (`check` enforces it).
+- **Changing an entry's tier** changes where it is proposed, not what it recommends: don't bump `updated`.
+
 ## Bundles
 
 A bundle is a named set of practices that work well **together**, for example a Windows workstation setup
@@ -163,6 +181,7 @@ Optional: what to adapt per user or project, which parts are global and which ar
   `library.py bundle <id> --target <t>` prints the members in apply order.
 - **No decisions of its own:** adopting a bundle means deciding each member practice for its target. Global
   members go to the user level, project members to the project.
+- **No tier of its own:** its advanced members are proposed only in an advanced run, in part 2 of the report.
 - **Current members only:** when a member is superseded, swap in its replacement and bump `updated`
   (`check` flags it). `status`, `superseded-by` (another bundle) and the `verified-*` fields work as for practices.
 
@@ -231,9 +250,14 @@ How to install it, and what to do with a similar skill of one's own: remove it, 
 ## Decisions (personal)
 
 `decisions.jsonl` has one JSON object per line: `date`, `practice` (entry id), `target` (`user`, `desktop` or a
-project path), `status` (`applied`, `declined`, `not-applicable`, `proposed`) and an optional `reason`. The
-latest line for a practice and target wins. Write it only through
-`library.py decide <id> <target> <status> --reason "..."`, which validates the id and target.
+project path), `status` (`applied`, `declined`, `not-applicable`, `proposed`), an optional `reason` and an
+optional `item`. The latest line for a practice and target wins. Write it only through
+`library.py decide <id> <target> <status> --reason "..." [--item "..."]`, which validates the id and target.
+
+An `item` is one use of a practice, decided on its own: harness-sync's map of instructions and checks records the
+instruction a proposed check is for, so that a no to one rule's check leaves the others open. The latest line for
+a practice, target and item wins (items compared without case and spacing). A decision on an item is not one on
+the practice: requirements and `deps` don't count it.
 
 A practice that is **already in place** somewhere (it was harvested from there, or the harness already does it)
 is recorded as `applied` for that target, with the reason "already in place". Without that, `deps` cannot tell
@@ -248,12 +272,12 @@ A requirement counts as met for a target when it is applied there, or, for `glob
 
 | Command                               | Does                                                           |
 |---------------------------------------|----------------------------------------------------------------|
-| `list [--older-than VERSION]`         | entries, bundles and skill cards with status and last verification; oldest version |
+| `list [--older-than VERSION]`         | entries, bundles and skill cards with status (and `advanced` where it applies) and last verification; oldest version |
 | `check`                               | format + sharing-safety lint of entries, bundles and skill cards, exit 1 on any problem |
 | `index`                               | regenerate `INDEX.md` (never hand-edit it)                     |
-| `matrix [--target T] [--revised]`     | latest decision per practice and target; flags REVISED and REQUIRES UNMET |
+| `matrix [--target T] [--revised]`     | latest decision per practice and target, and per item; flags REVISED and REQUIRES UNMET |
 | `deps ID --target T`                  | the `requires` tree of ID and whether T has each part (directly or via user level) |
 | `bundle ID --target T`                | a bundle's members in apply order, what T has, where missing ones belong |
-| `decide ID TARGET STATUS [--reason]`  | append a decision on a practice or a skill card                |
+| `decide ID TARGET STATUS [--reason] [--item]` | append a decision on a practice or a skill card, or on one item of it |
 | `marketplaces [--team A,B]`           | the marketplaces added on the machine, the team's marked; `--team` saves the team's in config.json |
 | `marketplaces NAME... [--plugin P] [--fetch-to DIR]` | each plugin's skills, the file to read and the card covering each; cards whose skill is gone; `--fetch-to` reads the marketplace's repository as it is now (says when the user's copy is behind) and plugins kept in their own repository (manifest, skills, commands) |

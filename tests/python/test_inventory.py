@@ -1,0 +1,476 @@
+"""Tests for skills/harness-sync/inventory.py, run as a script in the sandbox (support.py).
+
+The sandbox's temporary folder can sit under AppData (it does on Windows), which the inventory's default `exclude`
+patterns skip, so every test writes a config.json with an `exclude` of its own. git is left off PATH: no test here
+checks the git details, and the inventory runs git once or more per level it scans, which made the file slow.
+
+    python -m unittest discover -s tests/python -p "test_inventory.py"
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+import unittest
+from pathlib import Path
+
+from support import HARNESS_SYNC, SandboxCase, rmtree
+
+INVENTORY = HARNESS_SYNC / "inventory.py"
+EXCLUDE = "*/excluded-*"
+PLANTED = "PLANTED-SECRET-VALUE"
+
+
+def shown(p: str | Path) -> str:
+    """A path the way the inventory prints it: absolute, forward slashes, upper-case drive letter."""
+    s = os.path.abspath(str(p)).replace("\\", "/")
+    return s[0].upper() + s[1:] if len(s) > 1 and s[1] == ":" else s
+
+
+def sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def section(out: str, start: str) -> str:
+    """The part of the output from the line starting with `start` to the next "## " heading."""
+    i = out.find("\n" + start)
+    if i == -1:
+        raise AssertionError(f"no section {start!r} in:\n{out}")
+    end = out.find("\n## ", i + 1)
+    return out[i + 1:] if end == -1 else out[i + 1:end]
+
+
+def mark(text: str, rel: str) -> str:
+    """NEW, CHANGED or '' on the line of file `rel` in one section of the inventory."""
+    for line in text.splitlines():
+        if line.startswith(f"- {rel}: "):
+            m = re.search(r"\d{4}-\d\d-\d\d( NEW| CHANGED)?", line)
+            return (m.group(1) or "").strip() if m else ""
+    raise AssertionError(f"no line for {rel!r} in:\n{text}")
+
+
+def desktop_config(home: Path) -> Path:
+    """Where the inventory looks for Claude Desktop's config under a home folder."""
+    if sys.platform == "win32":
+        return home / "AppData" / "Roaming" / "Claude" / "claude_desktop_config.json"
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"
+    return home / ".config" / "Claude" / "claude_desktop_config.json"
+
+
+class InventoryCase(SandboxCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.sb.config(exclude=[EXCLUDE])
+        self.state_file = self.sb.data / "state.json"
+        self.path_without_git = self.sb.path_without("git")
+
+    def inv(self, *args, code: int = 0) -> str:
+        """Run inventory.py; check the exit code and return stdout."""
+        r = self.sb.run(INVENTORY, *args, extra_env={"PATH": self.path_without_git})
+        self.assertEqual(r.returncode, code, f"inventory.py {' '.join(map(str, args))}\n"
+                                             f"stdout:\n{r.stdout}\nstderr:\n{r.stderr}")
+        return r.stdout
+
+    def listing(self) -> dict:
+        return json.loads(self.inv("--list", "--json"))
+
+    def state(self) -> dict:
+        return self.sb.read_json(self.state_file)
+
+    def register(self, *spellings: str) -> None:
+        """Add project paths to the sandbox ~/.claude.json exactly as given."""
+        data = self.sb.read_json(self.sb.claude_json) if self.sb.claude_json.is_file() else {}
+        for s in spellings:
+            data.setdefault("projects", {})[s] = {}
+        self.sb.write_json(self.sb.claude_json, data)
+
+    def unregister(self, project: Path) -> None:
+        data = self.sb.read_json(self.sb.claude_json)
+        data["projects"] = {k: v for k, v in data["projects"].items() if shown(k) != shown(project)}
+        self.sb.write_json(self.sb.claude_json, data)
+
+    def memory(self, project: Path) -> Path:
+        """An auto-memory file for a project, in the folder Claude Code names after its path."""
+        folder = self.sb.claude / "projects" / re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(str(project)))
+        return self.sb.write(folder / "memory" / "note.md",
+                             "---\nname: note\ndescription: a note\ntype: project\n---\nA note.\n")
+
+
+class ListTests(InventoryCase):
+    def test_list_offers_projects_with_a_harness_numbered_in_path_order(self):
+        zeta = self.sb.project("zeta", {"CLAUDE.md": "# Zeta\n"})
+        plain = self.sb.project("plain", {"README.md": "No harness here.\n"})
+        mid = self.sb.project("mid", {"README.md": "Only a memory.\n"})
+        self.memory(mid)
+        alpha = self.sb.project("Alpha", {".claude/settings.json": "{}\n"})
+        first = self.inv("--list", "--json")
+        data = json.loads(first)
+        self.assertEqual([(r["n"], r["label"], r["path"]) for r in data["projects"]],
+                         [(1, "Alpha", shown(alpha)), (2, "mid", shown(mid)), (3, "zeta", shown(zeta))])
+        self.assertEqual(data["not_offered"]["no_harness"], [shown(plain)])
+        self.assertIsNone(data["picked_before"])
+        self.assertEqual(self.inv("--list", "--json"), first)
+
+    def test_list_text_shows_number_tick_label_and_path(self):
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        beta = self.sb.project("beta", {"AGENTS.md": "# Beta\n"})
+        out = self.inv("--list")
+        self.assertIn("No earlier pick saved: nothing is marked", out)
+        self.assertIn(f"  1. [ ] alpha | {shown(alpha)}\n  2. [ ] beta | {shown(beta)}\n", out)
+        self.inv("--select", "2")
+        out = self.inv("--list")
+        self.assertRegex(out, r"Picked last time \(\d{4}-\d\d-\d\dT\d\d:\d\d\): 1 project\(s\), marked \[x\]")
+        self.assertIn(f"  1. [ ] alpha | {shown(alpha)}\n  2. [x] beta | {shown(beta)}\n", out)
+
+    def test_list_sets_apart_excluded_vanished_and_harness_less_folders(self):
+        kept = self.sb.project("kept", {"CLAUDE.md": "# Kept\n"})
+        excluded = self.sb.project("excluded-one", {"CLAUDE.md": "# Excluded\n"})
+        gone = self.sb.project("gone", {"CLAUDE.md": "# Gone\n"})
+        rmtree(gone)
+        empty = self.sb.project("empty", {"notes.txt": "Nothing for Claude.\n"})
+        data = self.listing()
+        self.assertEqual([r["path"] for r in data["projects"]], [shown(kept)])
+        self.assertEqual(data["not_offered"], {"excluded": [f"{shown(excluded)} (matches {EXCLUDE})"],
+                                               "folder_gone": [shown(gone)], "no_harness": [shown(empty)],
+                                               "picked_before_not_found": []})
+
+    def test_list_merges_spellings_of_one_path_into_one_entry(self):
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        spellings = [str(alpha) + os.sep, str(alpha / "sub" / "..")]
+        if os.name == "nt":  # Windows paths ignore case and take either slash
+            spellings += [str(alpha).upper(), str(alpha).replace("\\", "/").lower()]
+        self.register(*spellings)
+        rows = self.listing()["projects"]
+        self.assertEqual([(r["n"], r["label"], r["path"]) for r in rows], [(1, "alpha", shown(alpha))])
+
+    def test_list_labels_folders_that_share_a_name_with_their_parent(self):
+        one = self.sb.project("one/app", {"CLAUDE.md": "# App\n"})
+        two = self.sb.project("two/app", {"CLAUDE.md": "# App\n"})
+        solo = self.sb.project("solo", {"CLAUDE.md": "# Solo\n"})
+        labels = {r["path"]: r["label"] for r in self.listing()["projects"]}
+        self.assertEqual(labels, {shown(one): "one/app", shown(two): "two/app", shown(solo): "solo"})
+
+    def test_list_leaves_out_the_home_and_config_folders(self):
+        self.sb.write(self.sb.claude / "CLAUDE.md", "# User level\n")
+        self.register(str(self.sb.home), str(self.sb.claude))
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        self.assertEqual([r["path"] for r in self.listing()["projects"]], [shown(alpha)])
+
+
+class SelectTests(InventoryCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        self.beta = self.sb.project("beta", {"CLAUDE.md": "# Beta\n"})
+        self.gamma = self.sb.project("gamma", {"CLAUDE.md": "# Gamma\n"})
+
+    def picked(self) -> list[str]:
+        return self.state()["selection"]["projects"]
+
+    def test_select_numbers_saves_the_paths_in_list_order(self):
+        for tokens in (["3,1"], ["3", "1"]):
+            with self.subTest(tokens=tokens):
+                out = self.inv("--select", *tokens)
+                self.assertIn("2 of 3 projects", out)
+                self.assertEqual(self.picked(), [shown(self.alpha), shown(self.gamma)])
+        self.assertRegex(self.state()["selection"]["recorded"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d$")
+
+    def test_select_accepts_paths_in_any_spelling(self):
+        self.inv("--select", str(self.gamma), self.beta.as_posix() + "/")
+        self.assertEqual(self.picked(), [shown(self.beta), shown(self.gamma)])
+
+    def test_select_takes_a_path_with_spaces_as_one_token(self):
+        spaced = self.sb.project("with space", {"CLAUDE.md": "# Spaced\n"})
+        self.inv("--select", str(spaced))
+        self.assertEqual(self.picked(), [shown(spaced)])
+
+    def test_select_all_and_none(self):
+        self.inv("--select", "all")
+        self.assertEqual(self.picked(), [shown(self.alpha), shown(self.beta), shown(self.gamma)])
+        self.inv("--select", "NONE")
+        self.assertEqual(self.picked(), [])
+
+    def test_select_same_repeats_the_last_pick_without_projects_no_longer_offered(self):
+        self.inv("--select", "2", "3")
+        rmtree(self.gamma)
+        out = self.inv("--select", "same")
+        self.assertIn("1 of 2 projects", out)
+        self.assertEqual(self.picked(), [shown(self.beta)])
+
+    def test_select_same_without_an_earlier_pick_saves_nothing(self):
+        out = self.inv("--select", "same", code=2)
+        self.assertIn("no earlier pick to repeat", out)
+        self.assertFalse(self.state_file.exists())
+
+    def test_select_with_a_bad_token_saves_nothing(self):
+        excluded = self.sb.project("excluded-one", {"CLAUDE.md": "# Excluded\n"})
+        self.sb.write_json(self.state_file, {"selection": {"recorded": "2026-01-01T09:00",
+                                                           "projects": [shown(self.alpha)]},
+                                             "last_run": "2026-01-01"})
+        before = self.state_file.read_bytes()
+        cases = [(["9"], "not among the projects --list offers: 9."),
+                 (["1", str(self.sb.projects / "nowhere")], "not among the projects --list offers"),
+                 ([str(excluded)], "not among the projects --list offers"),
+                 (["all", "1"], "all, none and same stand alone")]
+        for tokens, message in cases:
+            with self.subTest(tokens=tokens):
+                out = self.inv("--select", *tokens, code=2)
+                self.assertIn(message, out)
+                self.assertRegex(out, r"(?i)nothing saved")
+                self.assertEqual(self.state_file.read_bytes(), before)
+
+    def test_select_keeps_the_other_keys_of_state_json(self):
+        others = {"last_run": "2026-01-01", "last_changelog_version": "2.1.1",
+                  "snapshot": {"recorded": "2026-01-01T09:00", "levels": {"user": {}, "desktop": {}}}}
+        self.sb.write_json(self.state_file, others)
+        self.inv("--select", "1")
+        state = self.state()
+        self.assertEqual({k: state[k] for k in others}, others)
+        self.assertEqual(state["selection"]["projects"], [shown(self.alpha)])
+
+    def test_show_selection_before_any_pick(self):
+        self.assertEqual(self.inv("--show-selection").strip(), "harness-sync has not run on this machine yet")
+        self.sb.write_json(self.state_file, {})
+        self.assertEqual(self.inv("--show-selection").strip(), "harness-sync has not run on this machine yet")
+
+    def test_show_selection_after_a_run_without_a_pick(self):
+        self.sb.write_json(self.state_file, {"last_run": "2026-01-01"})
+        out = self.inv("--show-selection")
+        self.assertIn("harness-sync last finished a run: 2026-01-01", out)
+        self.assertIn("No projects picked yet", out)
+
+    def test_show_selection_after_a_pick(self):
+        self.inv("--select", "1", "3")
+        out = self.inv("--show-selection")
+        self.assertIn("harness-sync last finished a run: not yet", out)
+        self.assertRegex(out, r"Projects picked \d{4}-\d\d-\d\dT\d\d:\d\d: 2\n")
+        self.assertIn(f"- {shown(self.alpha)}\n- {shown(self.gamma)}\n", out)
+
+    def test_list_names_a_picked_project_that_is_no_longer_offered(self):
+        self.inv("--select", "2", "3")
+        rmtree(self.gamma)
+        data = self.listing()
+        self.assertEqual([(r["path"], r["picked"]) for r in data["projects"]],
+                         [(shown(self.alpha), False), (shown(self.beta), True)])
+        self.assertEqual(data["not_offered"]["folder_gone"], [shown(self.gamma)])
+        self.assertEqual(data["not_offered"]["picked_before_not_found"], [shown(self.gamma)])
+
+
+class SelectedScanTests(InventoryCase):
+    def test_selected_reads_only_the_picked_projects(self):
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha heading\n"})
+        beta = self.sb.project("beta", {"CLAUDE.md": "# Beta heading that must not be read\n",
+                                        ".claude/settings.json": json.dumps({"model": "beta-model-marker"})})
+        empty = self.sb.project("empty", {"notes.txt": "Nothing for Claude.\n"})
+        self.inv("--select", "1")
+        out = self.inv("--selected")
+        self.assertIn("headings: # Alpha heading", section(out, f"## Project: {shown(alpha)}"))
+        self.assertNotIn(f"## Project: {shown(beta)}", out)
+        self.assertNotIn("Beta heading", out)
+        self.assertNotIn("beta-model-marker", out)
+        not_scanned = section(out, "## Not scanned")
+        self.assertIn(f"- not picked for this run (not read): {shown(beta)}\n", not_scanned)
+        self.assertIn(f"- no harness and no memory: {shown(empty)}\n", not_scanned)
+        self.inv("--record", "--selected")
+        self.assertEqual(set(self.state()["snapshot"]["levels"]), {"user", "desktop", shown(alpha)})
+
+    def test_selected_without_a_saved_pick_stops(self):
+        self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        self.assertIn("ERROR: no saved pick", self.inv("--selected", code=2))
+
+    def test_selected_names_a_picked_project_that_is_no_longer_registered(self):
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        beta = self.sb.project("beta", {"CLAUDE.md": "# Beta\n"})
+        self.inv("--select", "all")
+        self.unregister(beta)
+        out = self.inv("--selected")
+        self.assertIn(f"## Project: {shown(alpha)}", out)
+        self.assertIn(f"- picked, but no longer found: {shown(beta)}\n", section(out, "## Not scanned"))
+
+
+class ChangeTrackingTests(InventoryCase):
+    def test_since_last_marks_changed_and_new_files_and_lists_deleted_files_and_new_projects(self):
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n", ".claude/rules/old.md": "# Old rule\n"})
+        beta = self.sb.project("beta", {"CLAUDE.md": "# Beta\n"})
+        gamma = self.sb.project("gamma", {"CLAUDE.md": "# Gamma\n"})
+        self.inv("--select", str(alpha), str(beta))
+        self.assertIn("Recorded a snapshot of 3 harness files", self.inv("--record", "--selected"))
+
+        self.sb.write(alpha / "CLAUDE.md", "# Alpha\n\nOne more line.\n")
+        self.sb.write(alpha / ".claude" / "rules" / "new.md", "# New rule\n")
+        (alpha / ".claude" / "rules" / "old.md").unlink()
+        delta = self.sb.project("delta", {"CLAUDE.md": "# Delta\n"})
+        self.inv("--select", str(alpha), str(beta), str(delta))
+        out = self.inv("--since", "last", "--selected")
+
+        a = section(out, f"## Project: {shown(alpha)}")
+        self.assertEqual(mark(a, "CLAUDE.md"), "CHANGED")
+        self.assertEqual(mark(a, ".claude/rules/new.md"), "NEW")
+        self.assertNotIn("- .claude/rules/old.md:", a)
+        self.assertEqual(mark(section(out, f"## Project: {shown(beta)}"), "CLAUDE.md"), "")
+        d = section(out, f"## Project: {shown(delta)} (NEW since the last snapshot)")
+        self.assertEqual(mark(d, "CLAUDE.md"), "NEW")
+        self.assertNotIn(f"## Project: {shown(gamma)}", out)
+
+        changes = section(out, "## Changes since the snapshot of")
+        self.assertIn("- files: 2 new, 1 changed, 1 deleted", changes)
+        self.assertIn(f"- new projects, review them in full: {shown(delta)}\n", changes)
+        self.assertIn(f"    {shown(alpha)}: {shown(alpha)}/.claude/rules/old.md\n", changes)
+        self.assertIn("- projects not picked for this run were not read, so they are not compared", changes)
+
+    def test_record_selected_keeps_the_fingerprints_of_projects_not_picked(self):
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        beta = self.sb.project("beta", {"CLAUDE.md": "# Beta\n"})
+        gamma = self.sb.project("gamma", {"CLAUDE.md": "# Gamma\n"})
+        self.inv("--select", "all")
+        self.inv("--record", "--selected")
+        before = self.state()["snapshot"]["levels"]
+        self.assertEqual(set(before), {"user", "desktop", shown(alpha), shown(beta), shown(gamma)})
+        self.assertEqual(before[shown(gamma)], {f"{shown(gamma)}/CLAUDE.md": sha256("# Gamma\n")})
+
+        self.sb.write(alpha / "CLAUDE.md", "# Alpha, second version\n")
+        self.sb.write(gamma / "CLAUDE.md", "# Gamma, second version\n")
+        self.inv("--select", "1")
+        out = self.inv("--record", "--selected")
+        self.assertIn("2 projects not picked keep their earlier fingerprints", out)
+        after = self.state()["snapshot"]["levels"]
+        self.assertEqual(after[shown(gamma)], before[shown(gamma)])
+        self.assertEqual(after[shown(beta)], before[shown(beta)])
+        self.assertEqual(after[shown(alpha)], {f"{shown(alpha)}/CLAUDE.md": sha256("# Alpha, second version\n")})
+
+        # Picked again later, gamma is compared with the scan it was last fingerprinted in.
+        self.inv("--select", str(gamma))
+        out = self.inv("--since", "last", "--selected")
+        self.assertEqual(mark(section(out, f"## Project: {shown(gamma)}"), "CLAUDE.md"), "CHANGED")
+        self.assertIn("- files: 0 new, 1 changed, 0 deleted", out)
+
+    def test_list_marks_projects_never_scanned_once_a_snapshot_exists(self):
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        self.assertFalse(self.listing()["projects"][0]["never_scanned"])
+        self.inv("--select", "all")
+        self.inv("--record", "--selected")
+        beta = self.sb.project("beta", {"CLAUDE.md": "# Beta\n"})
+        rows = {r["path"]: r["never_scanned"] for r in self.listing()["projects"]}
+        self.assertEqual(rows, {shown(alpha): False, shown(beta): True})
+        self.assertIn(f"beta | {shown(beta)} (never scanned)\n", self.inv("--list"))
+
+    def test_since_last_without_a_snapshot_marks_files_changed_since_the_last_run(self):
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        self.sb.write_json(self.state_file, {"last_run": "2000-01-01"})
+        out = self.inv("--since", "last")
+        self.assertIn("NOTE: no file snapshot in state.json yet; marking files modified on or after the last run "
+                      "(2000-01-01)", out)
+        self.assertEqual(mark(section(out, f"## Project: {shown(alpha)}"), "CLAUDE.md"), "CHANGED")
+        self.assertIn("\n1 listed files changed on or after 2000-01-01", out)
+
+    def test_since_last_without_any_earlier_run_marks_nothing(self):
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        out = self.inv("--since", "last")
+        self.assertIn("NOTE: no earlier run recorded in state.json, so nothing is marked (full review)", out)
+        self.assertEqual(mark(section(out, f"## Project: {shown(alpha)}"), "CLAUDE.md"), "")
+
+
+class InvalidStateTests(InventoryCase):
+    BROKEN = b'{"selection": {"projects": [\n'
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        self.state_file.write_bytes(self.BROKEN)
+
+    def test_select_refuses_a_state_json_that_is_not_valid_json(self):
+        out = self.inv("--select", "1", code=1)
+        self.assertIn("is not valid JSON; fix or remove it", out)
+        self.assertEqual(self.state_file.read_bytes(), self.BROKEN)
+
+    def test_record_refuses_a_state_json_that_is_not_valid_json(self):
+        out = self.inv("--record", code=1)
+        self.assertIn("is not valid JSON; fix or remove it, then run --record again", out)
+        self.assertEqual(self.state_file.read_bytes(), self.BROKEN)
+        out = self.inv("--record", "--selected", code=2)  # the pick can't be read either
+        self.assertIn("ERROR:", out)
+        self.assertEqual(self.state_file.read_bytes(), self.BROKEN)
+
+    def test_list_warns_and_still_lists_the_projects(self):
+        r = self.sb.run(INVENTORY, "--list", extra_env={"PATH": self.path_without_git})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("is not valid JSON; the last pick can't be shown", r.stderr)
+        self.assertIn(f"  1. [ ] alpha | {shown(self.alpha)}\n", r.stdout)
+        self.assertEqual(self.state_file.read_bytes(), self.BROKEN)
+
+    def test_list_json_stays_valid_json_when_state_json_is_broken(self):
+        self.assertEqual(self.listing()["projects"][0]["path"], shown(self.alpha))
+
+    def test_list_json_stays_valid_json_when_config_json_is_broken(self):
+        self.sb.write(self.sb.data / "config.json", "{not json")
+        r = self.sb.run(INVENTORY, "--list", "--json", extra_env={"PATH": self.path_without_git})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("is not valid JSON", r.stderr)
+        json.loads(r.stdout)
+
+
+class SecretValueTests(InventoryCase):
+    def test_settings_values_that_can_hold_credentials_are_not_printed(self):
+        settings = {
+            "model": "opus",
+            "env": {"SERVICE_API_TOKEN": f"{PLANTED}-1"},
+            "apiKeyHelper": f"print-key --value {PLANTED}-2",
+            "statusLine": {"type": "command", "command": f"status --token {PLANTED}-3"},
+            "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+                {"type": "command", "command": f"notify --token={PLANTED}-4"},
+                {"type": "command", "command": "audit", "args": [f"--api-key={PLANTED}-5"]}]}]},
+            "mcpServers": {"inline": {"env": {"KEY": f"{PLANTED}-6"}}},
+        }
+        mcp = {"mcpServers": {"service": {"command": "srv", "env": {"SERVICE_KEY": f"{PLANTED}-7"},
+                                          "headers": {"X-Api-Key": f"{PLANTED}-8"}}}}
+        self.sb.project("alpha", {".claude/settings.json": json.dumps(settings),
+                                  ".claude/settings.local.json": json.dumps({"env": {"LOCAL_PASSWORD": f"{PLANTED}-9"}}),
+                                  ".mcp.json": json.dumps(mcp)})
+        self.sb.write_json(self.sb.claude / "settings.json", {"env": {"USER_LEVEL_TOKEN": f"{PLANTED}-10"}})
+        self.sb.write_json(desktop_config(self.sb.home), {
+            "mcpServers": {"desktop-server": {"env": {"DESKTOP_TOKEN": f"{PLANTED}-11"}}},
+            "preferences": {"secretSetting": f"{PLANTED}-12"}})
+        out = self.inv()
+        self.assertNotIn(PLANTED, out)
+        for expected in ("env (names only): SERVICE_API_TOKEN", "env (names only): LOCAL_PASSWORD",
+                         "env (names only): USER_LEVEL_TOKEN", "values: model=opus",
+                         "other keys: apiKeyHelper, statusLine", "hook PreToolUse[Bash]: notify --token=***",
+                         "hook PreToolUse[Bash]: audit --api-key=***", "mcpServers (names only): inline",
+                         "mcpServers (names only): service", "mcpServers (names only): desktop-server",
+                         "preferences (keys: secretSetting)"):
+            self.assertIn(expected, out)
+
+    def test_a_bearer_token_in_a_hook_command_is_not_printed(self):
+        settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+            {"type": "command", "command": f'curl -H "Authorization: Bearer {PLANTED}" https://example.invalid'}]}]}}
+        self.sb.project("alpha", {".claude/settings.json": json.dumps(settings)})
+        self.assertNotIn(PLANTED, self.inv())
+
+    def test_a_login_in_an_address_a_spaced_flag_and_other_secret_names_are_not_printed(self):
+        settings = {"hooks": {"PostToolUse": [{"hooks": [
+            {"type": "http", "url": f"http://{PLANTED}-1@hooks.example.invalid/notify"},
+            {"type": "command", "command": f"deploy --password {PLANTED}-2 --verbose"},
+            {"type": "command", "command": f"curl -H 'X-Access-Key: {PLANTED}-3' https://example.invalid"},
+            {"type": "command", "command": f"publish --azure-pat {PLANTED}-4"}]}]}}
+        self.sb.project("alpha", {".claude/settings.json": json.dumps(settings)})
+        out = self.inv()
+        self.assertNotIn(PLANTED, out)
+        for expected in ("hook PostToolUse[*]: http://***@hooks.example.invalid/notify",
+                         "hook PostToolUse[*]: deploy --password *** --verbose",
+                         "hook PostToolUse[*]: curl -H 'X-Access-Key: *** https://example.invalid",
+                         "hook PostToolUse[*]: publish --azure-pat ***"):
+            self.assertIn(expected, out)
+
+    def test_mask_leaves_ordinary_commands_readable(self):
+        with self.sb.import_script(INVENTORY) as inv:
+            for text in ("python tools/check.py --fast --path=src", "cd $(pwd) && npm run build",
+                         "lint --compat-mode strict --pattern '*.md'", "git clone git@example.invalid:org/repo.git",
+                         "fetch https://docs.example.invalid/page", "--no-token-cache --verbose"):
+                self.assertEqual(inv.mask(text), text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -51,6 +51,7 @@ You need read access to the `<project>` Azure DevOps project, git, and Python 3 
 | Skill                                    | Does                                                                        |
 |------------------------------------------|-----------------------------------------------------------------------------|
 | `/harness:harness-sync`                  | asks which projects to scan; review with a security check, a plain-language report, confirmation, apply, record; proposes a shared skill where one does a job better than yours; notes good practices for the library |
+| `/harness:harness-sync-advanced`         | the same run with its advanced suggestions too: part 2 of the report proposes techniques for people who use Claude Code a lot (a plain `/harness:harness-sync` only counts them) and maps, per place, your instructions and the checks behind them; Claude never starts it on its own |
 | `/harness:harness-library-refresh`       | asks which of those projects may give their practices to the library and writes them; keeps a card for each useful skill in the marketplaces you tick as your team's, so colleagues with a similar skill hear about it; re-verifies the library against new Claude Code releases; writes only the library. Run `/harness:harness-sync` first |
 
 ## Layout
@@ -58,11 +59,12 @@ You need read access to the `<project>` Azure DevOps project, git, and Python 3 
 | Path                     | Contents                                                                   |
 |--------------------------|----------------------------------------------------------------------------|
 | `.claude-plugin/`        | plugin manifest                                                            |
-| `skills/`                | the three skills, with their scripts (`inventory.py`, `changelog.py`, `library.py`, `security.py`), `library-source.json` (where the shared library is) |
-| `hooks/`, `types/`, `tests/` | the checklist panel the skills ask with, its state contract and its tests |
+| `skills/`                | the three skills (one of them only starts harness-sync with `--advanced`), with their scripts (`inventory.py`, `changelog.py`, `library.py`, `security.py`, `checks.py`), `library-source.json` (where the shared library is) |
+| `hooks/`, `types/`       | the checklist panel the skills ask with, and its state contract            |
+| `tests/`                 | the panel's tests (`claude plugin test .`) and, in `tests/python/`, the scripts' tests (`python -m unittest discover -s tests/python`) |
 | `library/`               | the shareable practice library: one file per practice, `bundles/`, generated `INDEX.md` |
 | `docs/`                  | how the skills work today, the security check's patterns and sources, and ideas and open decisions for later |
-| `.claude/CLAUDE.md`      | instructions for working on this repository (not part of the plugin)      |
+| `.claude/`               | for working on this repository, not part of the plugin: `CLAUDE.md` (instructions), `settings.json` (a Stop hook that runs `hooks/repo_check.py`, the check of those instructions, and a prompt before the version changes) |
 
 Personal data never goes into this repository: each user's config, state, decisions, log, reports and library
 copy stay in `~/.claude/harness-sync/`.

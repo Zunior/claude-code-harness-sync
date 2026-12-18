@@ -3,6 +3,7 @@ id: turn-repeated-corrections-into-checks
 title: Turn a correction Claude keeps needing into a hook or a check, not another instruction
 category: hooks
 level: either
+tier: advanced
 mechanism: a PreToolUse or PostToolUse command hook (or a Stop hook) that runs the check in place of the instruction it enforces
 applies-when: the harness holds the same correction more than once (a CLAUDE.md or rules line that memory or another line repeats, or two or more auto memory entries about the same mistake), and the rule can be checked from a command, a path or the edited file
 sources:

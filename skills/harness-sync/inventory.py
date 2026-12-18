@@ -23,7 +23,9 @@ Usage:
   python inventory.py --since 2026-11-01   # mark files modified on or after a date
   python inventory.py --record        # save the snapshot (end of a harness-sync run); with
                                       # --selected only the picked projects are fingerprinted
-                                      # and the others keep their earlier entries
+                                      # and the others keep their earlier entries; also saves the
+                                      # versions of the plugins security.py checks, which it then
+                                      # skips until they change
 
 The snapshot is a SHA-256 fingerprint of every harness file, grouped by level
 (user, desktop, each project). It holds no file content. Against it, --since last
@@ -85,7 +87,17 @@ MIRRORS = [(".agents/skills", "*/SKILL.md"), (".cursor/rules", "*"), (".kiro/ste
 SAFE_SCALARS = {"model", "effortLevel", "theme", "outputStyle", "autoUpdatesChannel", "cleanupPeriodDays",
                 "includeCoAuthoredBy", "autoMemoryEnabled", "autoMemoryDirectory", "language",
                 "alwaysThinkingEnabled", "respectGitignore"}
-SECRETISH = re.compile(r"(?i)((?:token|secret|password|passwd|api[_-]?key|bearer)[\w-]*\s*[=:]\s*)\S+")
+# A secret-like name and what stands between it and its value: `name=`, `name: `, `"name": "`, `--name `, and
+# the login schemes after it (`Authorization: Bearer `, `Basic `, `token `). Group 1 is kept, the value becomes
+# ***. The names follow the ones security.py's scan reports (ASSIGNED there); `pat` only as a word of its own,
+# so `path` and `compat` stay readable.
+SECRET_NAMES = r"token|secret|password|passwd|pwd|api[_-]?key|access[_-]?key|bearer|(?<![a-z0-9])pat(?![a-z0-9])"
+SECRETISH = re.compile(
+    rf"(?i)((?:authorization|(?:{SECRET_NAMES})[\w-]*)['\"]?\s*[=:]\s*['\"]?(?:(?:bearer|basic|digest|token)\s+)?"
+    rf"|\bbearer\s+"
+    rf"|--[\w-]*?(?:{SECRET_NAMES})[\w-]*\s+(?!--))\S+")
+# The user part of an address (scheme://<token>@host, scheme://user:password@host), where a token is often put.
+URL_USER = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@'\"<>\\]+@")
 
 
 # ---------- small helpers ----------
@@ -112,7 +124,7 @@ def shorten(s: str, n: int) -> str:
 
 
 def mask(s: str) -> str:
-    return SECRETISH.sub(r"\1***", s)
+    return URL_USER.sub(r"\1***@", SECRETISH.sub(r"\1***", s))
 
 
 def encode_project(p: str) -> str:
@@ -566,7 +578,7 @@ def load_config() -> dict:
     if cfg is None:
         return {}
     if "__error__" in cfg:
-        print(f"WARNING: {show(CONFIG_FILE)} is not valid JSON ({cfg['__error__']}); using defaults")
+        print(f"WARNING: {show(CONFIG_FILE)} is not valid JSON ({cfg['__error__']}); using defaults", file=sys.stderr)
         return {}
     return cfg
 
@@ -592,6 +604,84 @@ def write_state(st: dict) -> None:
     os.replace(tmp, STATE_FILE)
 
 
+# ---------- installed plugins (the security check reads these; --record saves the versions it checks) ----------
+
+def installed_plugins() -> list[dict]:
+    """Every installed plugin entry in ~/.claude/plugins/installed_plugins.json: id (name@marketplace),
+    marketplace, version, scope, project (its path, for a project or local install) and folder."""
+    data = load_json(CONFIG_DIR / "plugins" / "installed_plugins.json")
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    out = []
+    for pid, entries in plugins.items() if isinstance(plugins, dict) else []:
+        for e in entries if isinstance(entries, list) else []:
+            if isinstance(e, dict) and e.get("installPath"):
+                out.append({"id": pid, "marketplace": pid.rpartition("@")[2],
+                            "version": str(e.get("version") or e.get("gitCommitSha") or "?"),
+                            "scope": str(e.get("scope") or "user"), "project": e.get("projectPath") or None,
+                            "folder": Path(e["installPath"])})
+    return out
+
+
+def plugins_on(roots: list[Path]) -> tuple[list[dict], list[dict]]:
+    """The installed plugins that load at the user level or in one of `roots`, split into those turned on in at
+    least one of these places and those turned off in all of them. In each place later settings files win (user,
+    then project, then local), as Claude Code merges `enabledPlugins`; a plugin no file names is on."""
+    def settings(p: Path) -> dict:
+        d = load_json(p)
+        return d if isinstance(d, dict) and "__error__" not in d else {}
+
+    user = settings(CONFIG_DIR / "settings.json")
+    places = [(None, [user])] + [(r, [user, settings(r / ".claude" / "settings.json"),
+                                      settings(r / ".claude" / "settings.local.json")]) for r in roots]
+    on, off = [], []
+    for e in installed_plugins():
+        everywhere = e["scope"] in ("user", "managed")
+        states = []
+        for root, chain in places:
+            if not everywhere and (root is None or norm(e["project"] or "") != norm(root)):
+                continue
+            state = True
+            for d in chain:
+                ep = d.get("enabledPlugins")
+                if isinstance(ep, dict) and e["id"] in ep:
+                    state = bool(ep[e["id"]])
+            states.append(state)
+        if states:
+            (on if any(states) else off).append(dict(e, place="user" if everywhere else show(e["project"])))
+    return on, off
+
+
+def skipped_catalogs() -> tuple[set[str], set[str]]:
+    """The marketplaces whose plugins the security check skips (the user's decision, 2026-12-18): the company's
+    own (`team_marketplaces` in config.json) and Anthropic's (a source repository under anthropics/)."""
+    team = {str(m) for m in load_config().get("team_marketplaces") or [] if m}
+    km = load_json(CONFIG_DIR / "plugins" / "known_marketplaces.json")
+    anthropic = set()
+    for name, m in km.items() if isinstance(km, dict) and "__error__" not in km else []:
+        src = m.get("source") if isinstance(m, dict) else None
+        where = str(src.get("repo") or src.get("url") or "") if isinstance(src, dict) else ""
+        if where.lower().startswith("anthropics/"):
+            anthropic.add(name)
+    return team, anthropic - team
+
+
+def plugins_to_check(roots: list[Path]) -> tuple[list[dict], dict[str, list[str]]]:
+    """The plugins the security check looks at (on, and from neither the company's nor Anthropic's catalogs) and
+    the ids of the others by reason: company, anthropic, off."""
+    on, off = plugins_on(roots)
+    team, anthropic = skipped_catalogs()
+    check, skipped = [], {"company": [], "anthropic": [], "off": sorted({e["id"] for e in off})}
+    for e in on:
+        if e["marketplace"] in team:
+            skipped["company"].append(e["id"])
+        elif e["marketplace"] in anthropic:
+            skipped["anthropic"].append(e["id"])
+        else:
+            check.append(e)
+    skipped["company"], skipped["anthropic"] = sorted(set(skipped["company"])), sorted(set(skipped["anthropic"]))
+    return check, skipped
+
+
 def save_snapshot(scanned: set[str], picked: set[str] | None = None) -> int:
     st = load_state()
     if st is None:
@@ -614,12 +704,18 @@ def save_snapshot(scanned: set[str], picked: set[str] | None = None) -> int:
                 kept += 1
         levels = dict(sorted(levels.items()))
     st["snapshot"] = {"recorded": datetime.now().isoformat(timespec="minutes"), "levels": levels}
+    # The plugin versions the security check looked at in this run: the next run checks only new plugins and new
+    # versions. Plugins of projects not scanned keep their earlier entries.
+    checked, _ = plugins_to_check([Path(k) for k in scanned if k not in ("user", "desktop")])
+    seen = st.get("plugins_checked") if isinstance(st.get("plugins_checked"), dict) else {}
+    seen.update({e["id"]: e["version"] for e in checked})
+    st["plugins_checked"] = dict(sorted(seen.items()))
     write_state(st)
     files = sum(len(v) for v in levels.values())
     projects = sum(1 for k in levels if k not in ("user", "desktop")) - kept
     extra = f"; {kept} projects not picked keep their earlier fingerprints" if picked is not None else ""
     print(f"Recorded a snapshot of {files} harness files (user level, Claude Desktop, {projects} projects{extra}) "
-          f"in {show(STATE_FILE)}")
+          f"and the versions of {len(checked)} plugins the security check looked at in {show(STATE_FILE)}")
     return 0
 
 
@@ -718,7 +814,7 @@ def labels(paths: list[str]) -> dict[str, str]:
 def list_projects(as_json: bool) -> int:
     st = load_state()
     if st is None:
-        print(f"WARNING: {show(STATE_FILE)} is not valid JSON; the last pick can't be shown")
+        print(f"WARNING: {show(STATE_FILE)} is not valid JSON; the last pick can't be shown", file=sys.stderr)
         st = {}
     offered, excluded, gone, empty = offered_projects(load_config())
     sel = load_selection()
@@ -903,7 +999,7 @@ def main() -> int:
     if args.since == "last":
         st = load_state()
         if st is None:
-            print(f"WARNING: {show(STATE_FILE)} is not valid JSON; nothing is marked (full review)")
+            print(f"WARNING: {show(STATE_FILE)} is not valid JSON; nothing is marked (full review)", file=sys.stderr)
             st = {}
         snap = st.get("snapshot")
         if isinstance(snap, dict) and isinstance(snap.get("levels"), dict):

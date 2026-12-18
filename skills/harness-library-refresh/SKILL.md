@@ -158,7 +158,8 @@ Write the practices of the allowed sources (step 0) and of every "Suggestion: ..
 following `LIBRARY.md`:
 
 - **Kind: new practice:** check `INDEX.md` first and extend the entry it belongs to rather than adding a
-  duplicate; otherwise add an entry in its recommended current form. Ask the `claude-code-guide` agent of step 2
+  duplicate; otherwise add an entry in its recommended current form, with the tier the note gives (an older note
+  without one: judge it by Tiers in `LIBRARY.md`). Ask the `claude-code-guide` agent of step 2
   about a mechanism this run hasn't verified, and cite the doc URL in `sources`.
 - **Kind: change to <id>:** update that entry when the change improves the practice in general; bump `updated`.
 - **Kind: bundle of ...:** add or update the bundle (format in `LIBRARY.md`), complete under `requires`, its

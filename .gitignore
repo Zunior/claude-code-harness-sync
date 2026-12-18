@@ -1,3 +1,18 @@
 __pycache__/
 *.pyc
 *.tmp
+
+# Personal harness-sync data belongs in ~/.claude/harness-sync/, never in this repository (.claude/CLAUDE.md).
+# Tests build their own copies in a temporary folder.
+config.json
+state.json
+decisions.jsonl
+log.md
+library-candidates.md
+library-sync.json
+reports/
+library-upstream/
+
+# Written by Claude Code when it loads this plugin from a folder: it points at the types in .claude-plugin/types/
+# (ignored there by its own .gitignore), so VS Code can check the panel code.
+/tsconfig.json

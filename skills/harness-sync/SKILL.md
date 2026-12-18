@@ -1,7 +1,7 @@
 ---
 name: harness-sync
 description: Review and improve the user's Claude Code harnesses - the user level (~/.claude, plus the Claude Desktop config) and every project's CLAUDE.md, rules, skills, subagents, hooks, settings and memory - against the current official Claude Code docs and a library of good practices; publish a report of what to change where (including a shared skill that does the same job better than one of the user's own), apply what the user confirms after checking it, and note good practices found in the user's own harnesses for harness-library-refresh to share. It first asks which projects it may scan. Use when the user shares a tip, article or idea about using Claude Code and asks to check or apply it; when they ask to review, sync, audit or tidy their harnesses across projects; or on /harness-sync. Not for a plain one-line edit to the current project's CLAUDE.md, not for refreshing the library alone (that is harness-library-refresh), and not for checking a project's own facts or code references (that is /doctor prompt-audit).
-argument-hint: "[suggestion text | file | URL] [--full]"
+argument-hint: "[suggestion text | file | URL] [--full] [--advanced]"
 ---
 
 # Harness sync
@@ -24,7 +24,11 @@ Bash and PowerShell tools:
   shared skill's text (`marketplaces`).
 - `security.py`: read-only security check of the user level and the picked projects (secrets, permission rules
   and modes, MCP servers, hooks, skills, agents, instructions and memory, and the Rule of Two combination per
-  project); it never prints a secret value.
+  project), and of the installed plugins from catalogs other than the company's and Anthropic's; it never prints
+  a secret value.
+- `checks.py`: read-only, for an advanced run: per place, the checks (hooks, permission deny and ask rules, the
+  sandbox, reviewer subagents), the instruction lines a program might check, and the feedback memories (step 5,
+  Instructions and checks); it never prints a value either.
 - `LIBRARY.md`: library entry format, sharing rules, decisions. **Read it before noting a practice** (step 6):
   its sharing rules apply to the notes too.
 - `report-answers.js`: the report's answer controls (a tick and a note per row, Send at the end); step 7 inlines
@@ -98,6 +102,13 @@ the library is ever meant to be shared.
 - **Review** (no suggestion): all four sources, **incremental**: changelog since the last run, harness files
   that are new, changed or deleted since the last snapshot (`--since last`), new projects in full, and library
   practices revised since their decisions. The first run, an empty library, or `--full` means everything.
+- **Basic or advanced** (the user's decision, 2026-12-18; Tiers in `LIBRARY.md`): not everybody needs
+  everything. A run is basic unless it was started with `--advanced`, which the `harness-sync-advanced` skill
+  passes; both modes above can be either. A basic run proposes the baseline practices and everything that isn't
+  a library practice (security findings, the sweep, shared skills, the suggestion's own items, docs changes). It
+  doesn't read the advanced entries in full: it only counts those that apply, for one line in the report. An
+  advanced run also proposes the advanced practices and maps each place's instructions and the checks behind
+  them (step 5), both in part 2 of the report (step 7).
 
 Both start with step 0. "Every project" below always means every picked project.
 
@@ -165,6 +176,7 @@ built-in feature), or **not documented** (judge it on its merits). Note the newe
 python "${CLAUDE_SKILL_DIR}/inventory.py" --selected --since last   # review mode; add --memories for a sweep
 python "${CLAUDE_SKILL_DIR}/inventory.py" --selected                # suggestion mode or --full
 python "${CLAUDE_SKILL_DIR}/inventory.py" --project "<path>"        # one picked project
+python "${CLAUDE_SKILL_DIR}/checks.py" --selected                   # advanced run only: step 5
 ```
 
 It finds projects in `~/.claude.json` (paths only) and `config.json`, merges path spellings, skips excluded and
@@ -197,7 +209,9 @@ keeps the user's own edits (its output names them). It is off when `config.json`
 a library folder that is itself a clone of the shared repository. When it says the shared copy couldn't be
 fetched, go on with the copy it used and say so in the report.
 
-Read `INDEX.md` in the library folder (bundles first, then practices) and the entries relevant to this run. For
+Read `INDEX.md` in the library folder (bundles first, then practices) and the entries relevant to this run. In a
+basic run, read only baseline entries in full: an advanced one (marked in `INDEX.md`, `list` and `matrix`) is
+counted from its `INDEX.md` line when its `applies-when` fits a target and it is open there. For
 a bundle that fits a target, `python "${CLAUDE_SKILL_DIR}/library.py" bundle <id> --target <target>` shows what
 the target already has. **Skill cards** (`skill-cards/` in the library, listed in `INDEX.md`) point to whole skills
 others can install; step 5 compares the user's own skills with them. A practice is **open** for a target
@@ -207,7 +221,8 @@ that applied the old form should move to what replaced it.
 
 ## 5. Build the recommendations
 
-Gather candidates from: the suggestion's items; open library practices; **bundles** that fit a target (a new
+Gather candidates from: the suggestion's items; open library practices (advanced ones only in an advanced run);
+**bundles** that fit a target (a new
 project, or one that already has part of a bundle: its missing members become candidates, grouped under the
 bundle); **skill cards** that one of the user's skills falls short of (Similar skills, below); docs changes that
 affect what the harnesses do; and a sweep (only the items' area in suggestion mode, everything in review mode):
@@ -295,6 +310,16 @@ names of hook scripts, never from project files; the output ends with what each 
   reads), and the user puts the value in their environment or credential store. A secret in a file shared through
   git also gets a step only the user can do: replace (rotate) it with whoever issued it, because deleting it from
   the file doesn't remove it from the history.
+- **Installed plugins** (the user's decision, 2026-12-18). The check also reads the plugins that are on, from
+  catalogs other than the company's (`team_marketplaces` in `config.json`) and Anthropic's, each version once:
+  a version an earlier run checked is listed as unchanged (add `--all-plugins` to a `--full` run). It reads
+  only what runs (hooks, MCP and LSP servers, monitors, `bin/` files, skills and commands with their scripts),
+  names the bundled code it didn't read, and its findings carry the level `plugin <name>@<marketplace>`.
+  Confirm each by reading the line: a network call can be the plugin's job, so compare the address with what
+  the plugin is for. The user can't edit a plugin, so the fix is only what they can do: turn it off, uninstall
+  it, or tell its author. A High or Critical finding becomes a row in the security section, titled to turn the
+  plugin off (a note can ask to uninstall it instead); Medium and Low ones go into the plugin's line in part 2
+  of an advanced run (step 7), and a basic run gives only their count.
 - A pattern that would help other users is noted for the library in step 6, like any harvest.
 - In suggestion mode, only Critical and High findings become rows; the report gives the count of the others.
 
@@ -308,6 +333,37 @@ method (https://github.com/ossf/scorecard), and Claude Code's security, permissi
 https://code.claude.com/docs/en/hooks, https://code.claude.com/docs/en/mcp). `security.py` lists them all.
 Re-check them in step 1 when the changelog touches permissions, hooks, MCP or sandboxing; the MCP Top 10 is still a
 beta, so its names can change.
+
+**Instructions and checks** (advanced run only; the user's decision, 2026-12-18). A rule that nothing checks gets
+broken, and a check that no instruction mentions makes Claude fail and try again. `checks.py --selected` (steps
+2-3) lists per place every check (hooks with what their event lets them do, whether a program or Claude decides,
+and why one may not run; permission deny and ask rules; the sandbox; reviewer subagents), the instruction lines
+that keywords suggest a program could check, and the feedback memories. It reads every instruction file of each
+picked place, not only the changed ones. A project also has the user level's checks. Then:
+
+- Pair each instruction with the check that enforces it, if any. Drop the lines a program can't check after all
+  (they need judgment: clear names, plain words, "ask when unsure") and the lines that only describe a check. Open
+  a hook's script when its name doesn't say what it checks. CI pipelines, git hooks, `.gitignore` and the
+  project's own linters and tests count only when a hook runs them. Never judge whether a rule is right.
+- **A check for an instruction that nothing checks:** one candidate per instruction a program could enforce, in the
+  form of the library entry that fits (`stop-hook-verify-after-code-edits` for "run the tests before saying done",
+  `scan-staged-files-before-commit-hook`, `block-destructive-git-hook`, or a PostToolUse check from
+  `turn-repeated-corrections-into-checks` for a property of the edited file), with the instruction cut to one line
+  that names the check.
+- **A check for a correction that keeps coming back:** the same correction in two or more feedback memories, or in
+  a memory and an instruction, in one place or across places (`turn-repeated-corrections-into-checks`). When a part
+  1 row already moves that correction to the user level, the check goes there too and its row "needs #n".
+- **An instruction for a check that has none:** a hook in the user's or the project's own settings that blocks or
+  sends back something no instruction mentions gets one line where Claude reads it, saying what is blocked and
+  what to do instead. Plugin hooks are listed, never proposed for: the user can't edit them.
+- Missing or weak guards against printing secrets, reading secret files and commands that can't be undone stay
+  security findings in part 1 (`guardrail-missing`, `guardrail-weak`): the map points to their rows and proposes
+  nothing twice. Other checks that may not run (they fail open, their script is missing, hooks are switched off)
+  show as such in the map.
+- These candidates are advanced: they go into part 2, with the map (step 7). Each is decided per instruction
+  (step 11): skip it when `library.py matrix --target <target>` shows a decision for its entry with the same item,
+  or `declined` for the entry itself there, unless the entry was revised since. A check for a kind of rule that no
+  library entry covers is noted for the library in step 6.
 
 **Harvest** from the user level as well as the projects: practices that work well and would help elsewhere (a
 hook, an agent, a rule pattern, a CLAUDE.md convention, a global preference) and are not in the library yet.
@@ -402,6 +458,7 @@ only for those, per `LIBRARY.md`.
   - Found: YYYY-MM-DD, in <files relative to the project root | the doc URL>
   - Kind: new practice | change to <library id> | bundle of <titles or ids> | skill card (get: plugin: <plugin>@<marketplace> skill: <name> | not in a plugin yet)
   - Mechanism: <CLAUDE.md line | rules file | skill | hook | settings | subagent | memory>, at <user | project> level
+  - Tier: <baseline | advanced> (Tiers in `LIBRARY.md`)
   - What it does: <one or two generic sentences>
   - Requires: <titles noted here, library ids, or none>
   - Note: <why it works, the docs checked, what the refresh should verify>
@@ -416,13 +473,15 @@ only for those, per `LIBRARY.md`.
 
 For each row with a library practice, run
 `python "${CLAUDE_SKILL_DIR}/library.py" deps <id> --target <target>`. Add every MISSING requirement as its own
-row placed before the row that needs it, and mark the dependent row "needs #n". When a requirement is met only
+row placed before the row that needs it, in the same part (a requirement that is already a row in part 1 is
+pointed to, not repeated), and mark the dependent row "needs #n". When a requirement is met only
 "via user level" and the target is a shared repo, add a row that puts the needed part into the project too.
 
 **Write the report for someone who doesn't know how Claude Code works inside.** Many readers aren't developers.
 Every row must make sense without its technical details, which stay one click away:
 
-1. **Summary** in plain words, at the top: no file has changed yet; how many changes are proposed; how many are
+1. **Summary** in plain words, at the top: no file has changed yet; how many changes are proposed, in part 1
+   and, in an advanced run, in part 2; how many are
    security findings and how serious the worst one is; what needs the user's own hands (a Claude Desktop edit,
    replacing a secret).
 2. **Security**, after the notice on secrets (below the list) and before the other changes, worst first: a
@@ -451,21 +510,52 @@ Every row must make sense without its technical details, which stay one click aw
 8. No jargon in the visible text: no library ids, and not "lift", "push down", "harvest" or "sweep"; say "move
    this rule to your personal settings so every project gets it". Name files only in Details. A term that can't
    be avoided (hook, skill, subagent, MCP server, permission rule, memory) links to a **glossary** at the end of
-   the report: one plain sentence per term the report uses.
+   the report: one plain sentence per term the report uses. The map of an advanced run (Two parts, below) adds
+   "instruction" (text Claude reads before it acts: CLAUDE.md, rules files) and "check" (something that looks at
+   what Claude does and blocks it or tells Claude what is wrong: a hook, a permission rule, a reviewer subagent).
 9. **At the end:** the practices noted for the library in step 6 (plain titles) with one line: "They go into the
    shared library only after you run /harness-library-refresh and allow their project there"; candidates decided
    Skip and why; shared skills that fit but need a marketplace this machine hasn't added; how many projects this
-   run covered (step 0); the docs version checked; the library sync line from step 4; and the security check's
-   sources.
+   run covered (step 0); the docs version checked; the library sync line from step 4; the installed plugins the
+   security check looked at, left as unchanged since an earlier run, or skipped (one line, with the count of
+   their smaller findings in a basic run); and the security check's sources.
 10. **Answers** close the report, after everything else: each row, security rows included, carries a tick box
     "Apply this change" (a shared-skill row: its three ways) and a note box "Anything specific for this one?", and
     the page ends with a note box for anything else, Tick all, Untick all and **Send my answers to Claude**.
     `report-answers.js` draws all of it: mark each row's element with `data-row="<n>"` and
     `data-title="<its plain title>"`, a shared-skill row also with `data-kind="skill"`, the element around a
-    bundle's rows with `data-bundle="<id>"` (it gets a "tick all in this group" button), end the page with an
-    empty `<section id="answers"></section>`, and inline the whole file unchanged in a `<script>` at the end of
-    `<body>`. Send saves the answers in the page's own data (`db`, document `answers/latest`); where the page can't
-    save, it shows them as text to copy into the chat. Nothing in the page applies anything.
+    bundle's rows with `data-bundle="<id>"` (it gets a "tick all in this group" button), the element around part
+    2 with `data-part="advanced"` (it gets its own "tick all", and Tick all at the end then takes part 1 only),
+    end the page with an empty `<section id="answers"></section>`, and inline the whole file unchanged in a
+    `<script>` at the end of `<body>`. Send saves the answers in the page's own data (`db`, document
+    `answers/latest`); where the page can't save, it shows them as text to copy into the chat. Nothing in the page
+    applies anything.
+
+**Two parts** (the user's decision, 2026-12-18), each under its own heading:
+
+- **Part 1: For everyone**: the notice on secrets, the security section and the proposed changes (items 2 to
+  7), everything except advanced library practices. Someone who isn't a developer can stop here.
+- **Part 2: Advanced**, after part 1 and before the end matter (item 9):
+  - in a basic run, one plain line and no rows: "<n> advanced suggestions also fit your setup: changes for
+    people who use Claude Code a lot, and a map of your instructions and the checks behind them. To see them,
+    run /harness-sync-advanced." Name the command the way this session offers it
+    (`/harness:harness-sync-advanced` from the plugin). With none: "No advanced suggestions fit your setup now;
+    /harness-sync-advanced still shows a map of your instructions and the checks behind them."
+  - in an advanced run, a short plain opening (optional changes for people who use Claude Code a lot and want
+    more from it; part 1 works without them), then its rows grouped by place as in item 3, row numbers running
+    on from part 1, inside the element marked `data-part="advanced"` (item 10). Each place opens with its **map
+    of instructions and checks** (step 5): one plain count line ("7 of your instructions could be checked by a
+    program: 3 are, 4 aren't. 1 check has no instruction.") and, folded under it (`<details>`), a table: the
+    instruction in a few words, the check behind it or "none", checked by a program, by Claude or not at all, and
+    the number of the row that proposes a fix (or of the part 1 security row). The table has no tick boxes; the
+    rows it points to have them. Say "instructions" and "checks", never "guides" and "sensors". A place with
+    nothing to map gets no table.
+- **Installed plugins** with Medium or Low findings (step 5) close part 2 of an advanced run: one plain line per
+  plugin (its name, what it brings, how many findings), the findings folded under it with the plugin's own
+  fix. No tick box: a High or Critical finding already has its row in part 1, and the note box at the end takes
+  anything else the user wants done about a plugin.
+- A bundle shows its baseline members in part 1; its advanced members, if any, show in part 2 of an advanced run
+  under the same heading.
 
 **The notice on secrets** stands in every report, between the summary and the security section, also when this
 run found nothing about secrets (the user's decision, 2026-12-14). It is general advice in plain text, not a
@@ -506,18 +596,21 @@ Write in the language the user writes to you. The report is a Claude artifact; d
   tool can't declare it, keep the page as it is: its Send then shows the answers to copy. Step 12 republishes the
   same file, so the link stays the same. The report stays private: it names projects and paths, so don't offer to
   share it, and never copy its content into the library.
-- **Chat:** the link, the number of proposed changes and of security findings (with the worst severity), and one
+- **Chat:** the link, the number of proposed changes (in an advanced run, how many of them are in part 2) and of
+  security findings (with the worst severity), and one
   request in plain words: "Look through the report: tick the changes you want, add a note where you want one done
-  your way, then press Send at the end and type 'sent' here. You can also answer here: 'all', '1, 3, 5' or
-  'bundle <id>', 'explain 4', a change to a row, or something of your own." When there are shared-skill rows and
+  your way, then press Send at the end and type 'sent' here. You can also answer here: 'all' (every change in
+  part 1), 'all advanced' (part 2 as well), '1, 3, 5' or 'bundle <id>', 'explain 4', a change to a row, or
+  something of your own." When there are shared-skill rows and
   the user answers in the chat, they say which way: "6 use", "6 add" or "6 keep". Then stop until the user
   answers. The page can't wake this session: only the user's next message does. A shared-skill row picked without
   a way is asked about in step 8.
 - **No Artifact tool** in this session (another client, or artifacts turned off): write the same report, in the
   same order, as Markdown to `~/.claude/harness-sync/reports/YYYY-MM-DD.md` (add `-2`, `-3` for a second run that
   day), each row headed `- [ ] <n>. <title>` with an indented `Note:` line and its details as an indented list
-  under it, and the file ending with `Anything else:`. Give its path in the chat and ask the user to tick `[x]`,
-  write notes, save the file and type "sent", or answer in the chat. Rewrite that file in step 12.
+  under it, part 2 under its own heading, and the file ending with `Anything else:`. Give its path in the chat
+  and ask the user to tick `[x]`, write notes, save the file and type "sent", or answer in the chat. Rewrite that
+  file in step 12.
 
 ## 8. Confirm before any harness change
 
@@ -535,6 +628,7 @@ paste the copied answers. A later Send replaces the earlier answers, so read aga
 sent again. How to read them:
 
 - ticked rows are the rows picked; a shared-skill row with `keep` is declined;
+- each row's `tier` says its part: an advanced row left unticked is only not picked, never declined (step 11);
 - a note is the user's word on that row: a question gets a plain answer, as "explain <n>" does; a wish changes
   the row (it becomes a changed row, which step 10 may note); a note on a row left unticked that isn't clearly a
   reason to leave it out is asked about;
@@ -576,6 +670,10 @@ the chat, as for an answer typed there. Then:
 - **Shared skills:** "use" installs the plugin with `claude plugin install <plugin>@<marketplace>` (the user then
   runs `/reload-plugins` or restarts), and removes their own skill only if they asked to. "add" copies the missing
   steps from the shared skill's text into their skill, in its style, keeping its name and place.
+- **Plugins:** a ticked plugin row turns it off with `claude plugin disable <name>@<marketplace>`, or, when the
+  note asks, uninstalls it with `claude plugin uninstall <name>@<marketplace>` (add `--scope project` for a
+  plugin installed for one project). The user then runs `/reload-plugins`. Telling the author stays the user's
+  step (step 12).
 - **Verify:** grep again for each applied change: present exactly where intended, gone from where it moved from,
   no duplicates. Re-run `inventory.py --project` for projects where files were added or removed.
 
@@ -596,13 +694,18 @@ step 8. Rows the user only picked or left out need nothing more: step 6 already 
 
 - For every proposed row that has a library entry, record the outcome:
   `python "${CLAUDE_SKILL_DIR}/library.py" decide <id> <user|desktop|project path> <applied|declined|not-applicable> --reason "<the user's reason or variant, if any>"`.
-  Declined rows are not proposed again until their entry changes. A shared-skill row is recorded on its card,
+  Declined rows are not proposed again until their entry changes. An advanced row the user left unticked gets
+  no decision: part 2 is optional, so it is offered again in the next advanced run; record it `declined` only
+  when the user said no to it (in its note or in the chat). A row from the map of instructions and checks (step
+  5) is recorded on the entry whose form it uses (`turn-repeated-corrections-into-checks` for an instruction added
+  for a check) with `--item "<the instruction or the check, in a few words>"`, so that a no to one rule's check
+  leaves the others open. A shared-skill row is recorded on its card,
   for the target where the user's skill lives: `applied` with the reason "uses the shared skill" or "added its
   steps to <skill>", or `declined` with "keeps own skill".
 - Append to `~/.claude/harness-sync/log.md` (create when missing):
 
   ```markdown
-  ## YYYY-MM-DD: <suggestion title | review>
+  ## YYYY-MM-DD: <suggestion title | review><, advanced in an advanced run>
   Source: <URL | file | pasted | review>. Docs checked up to <version>.
   Projects: <n> picked of <m> offered
   Report: <link | path>
@@ -614,7 +717,8 @@ step 8. Rows the user only picked or left out need nothing more: step 6 already 
   After a "no" in step 8, write "Stopped before adjustments." in place of the row lines.
 - `python "${CLAUDE_SKILL_DIR}/changelog.py" --mark <newest version seen>` (also sets `last_run`).
 - `python "${CLAUDE_SKILL_DIR}/inventory.py" --record --selected`: saves the fingerprint snapshot of the picked
-  projects for the next `--since last`; projects not picked keep their earlier fingerprints. Run it after
+  projects for the next `--since last`; projects not picked keep their earlier fingerprints. It also saves the
+  versions of the plugins the security check looked at, so the next run checks only new ones. Run it after
   applying, so this run's own edits don't show up as changes next time. Both commands refuse to overwrite a
   `state.json` that isn't valid JSON; report it instead of deleting the file.
 
@@ -624,16 +728,15 @@ Update the step 7 report: rewrite the same file and republish it, so the link st
 the chat.
 
 - **Content**, for the same readers as step 7 and in the same order: a plain summary of the outcome (adjusted, or
-  stopped before adjustments) and of what changed, named by place ("all your projects", "Project: <folder>");
-  then a checklist **What you need to do now** (edit Claude Desktop, replace a secret, restart Claude Code,
-  `/reload-plugins`, commit the changes in a shared repo); then the notice on secrets, as in step 7; then the
-  security section with what was fixed and what still needs the user; then every proposal row marked
-  **Applied** or **Not applied** (with the reason), its
-  details collapsed as in step 7 (files and paths there, and the user's note on the row, if any); no answer
-  controls and no `report-answers.js` this time; the user's own changes; the practices noted for the
-  library in steps 6 and 10 (plain titles), with the step 7 line on /harness-library-refresh; and, in Details,
-  the repos with uncommitted harness changes (`git status --short` in each touched repo) and the docs version
-  checked.
+  stopped before adjustments) and of what changed, named by place ("all your projects", "Project: <folder>"); then a
+  checklist **What you need to do now** (edit Claude Desktop, replace a secret, tell a plugin's author what the check
+  found, restart Claude Code, `/reload-plugins`, commit the changes in a shared repo); then the notice on secrets, as
+  in step 7; then the security section with what was fixed and what still needs the user; then every proposal row
+  marked **Applied** or **Not applied** (with the reason), in its part as in step 7 (a basic run keeps part 2's line),
+  its details collapsed as in step 7 (files and paths there, and the user's note on the row, if any); no answer
+  controls and no `report-answers.js` this time; the user's own changes; the practices noted for the library in steps
+  6 and 10 (plain titles), with the step 7 line on /harness-library-refresh; and, in Details, the repos with
+  uncommitted harness changes (`git status --short` in each touched repo) and the docs version checked.
 - **Chat:** one or two lines only, in plain words: the link, how many changes were applied and not applied, and
   the next thing the user must do, if any. When practices were noted for the library, add: "To share the good
   practices found, run /harness-library-refresh; it asks which projects may give them."

@@ -35,11 +35,17 @@ remote is `plugin.harness-sync` in the `<project>` Azure DevOps project, and the
   `python skills/harness-sync/library.py index`.
 
 ## Checks
+- The scripts' tests: `python -m unittest discover -s tests/python` (standard library only). They run every script
+  in a temporary home folder and fail when the real `~/.claude/harness-sync/` changes; test script changes the same
+  way, never against the real `state.json`.
+- The panel's tests: `claude plugin test .`
+- `python .claude/hooks/repo_check.py` checks the rules above that a program can test (docs kept in step, generic
+  skill text, the library checked and indexed, no personal data, LF and UTF-8, the version, the branch). The Stop
+  hook in `.claude/settings.json` runs it at the end of each turn and reports each new finding once: fix it, or say
+  why it needs no change. Editing `.claude-plugin/plugin.json` asks first.
 - `python skills/harness-sync/library.py check`
 - `python skills/harness-sync/inventory.py --project "<path>"` and `--since last`
 - `python skills/harness-sync/changelog.py --last 1`
-- There is no test suite yet. Test script changes against scratch copies of the state, never the real
-  `~/.claude/harness-sync/state.json`.
 
 ## Files
 - LF line endings and UTF-8 everywhere; `.gitattributes` enforces LF.

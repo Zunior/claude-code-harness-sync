@@ -3,6 +3,7 @@ id: claude-md-as-a-map
 title: Keep CLAUDE.md a short map that says where the details are
 category: claude-md
 level: either
+tier: advanced
 mechanism: a CLAUDE.md under about 200 lines that names the docs files to read and when, with path-scoped rules for instructions about part of the code and skills for procedures
 applies-when: a CLAUDE.md at user or project level runs past about 200 lines, or holds multi-step procedures, long reference material or instructions that apply only to part of the code
 sources:

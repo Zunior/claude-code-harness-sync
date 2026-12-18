@@ -1,8 +1,9 @@
 # Harness Sync: current skill
 
-As of 2026-12-14 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
-team's marketplaces, the `/company-plugins` skill, the guardrail coverage check, and answers ticked and sent from
-the report; docs and changelog last checked up to 2.1.331).
+As of 2026-12-18 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
+team's marketplaces, the `/company-plugins` skill, the guardrail coverage check, answers ticked and sent from
+the report, basic and advanced runs, the map of instructions and checks, and the security check of installed
+plugins; docs and changelog last checked up to 2.1.331).
 
 Harness Sync is a pair of Claude Code skills, published as the `harness` plugin in the team's dev catalog
 (`team-marketplace-dev`; commands `/harness:harness-sync` and `/harness:harness-library-refresh`; named
@@ -34,6 +35,7 @@ Out of scope:
 |----------------------------|------------------------------------------------------------------------------------------|--------|
 | `/harness-sync`            | asks which projects it may scan, reviews their harnesses, publishes a proposal report, applies what the user confirms, records decisions, notes practices worth sharing | harness files (confirmed changes only), the project pick, decisions, state, log, `library-candidates.md`; never the library |
 | `/harness-library-refresh` | asks which of the projects picked in harness-sync may give practices to the library and which marketplaces are the team's, writes those practices and the docs' new practices, keeps a skill card for each useful skill in the team's marketplaces, re-verifies entries against new Claude Code releases; stops when harness-sync never ran; built to run unattended | library, `library-candidates.md` (removes what it handled), new `private_terms` and the team marketplaces in `config.json`, log; its report is a private artifact ("Harness library refresh YYYY-MM-DD") |
+| `/harness-sync-advanced`   | the same run as `/harness-sync` with `--advanced` (added 2026-12-18): part 2 of the report proposes the advanced practices instead of counting them, and maps each place's instructions and the checks behind them; only the user starts it (`disable-model-invocation`), and it adds nothing else | what `/harness-sync` writes |
 
 ## Files
 
@@ -57,11 +59,15 @@ writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 | `skills/harness-sync/library.py`                   | library lint, index, sync, decisions, dependencies, bundles    | yes           |
 | `skills/harness-sync/library-source.json`          | where the shared library is: repository URL, branch, folder    | yes           |
 | `skills/harness-sync/security.py`                  | read-only security check of every harness; never prints values | yes           |
+| `skills/harness-sync/checks.py`                    | read-only lists for an advanced run: each place's checks, the instruction lines a program might check, feedback memories; never prints values | yes |
 | `skills/harness-sync/report-answers.js`            | the report's tick boxes, notes and Send, inlined in each report | yes          |
+| `skills/harness-sync-advanced/SKILL.md`            | starts harness-sync with `--advanced`; only the user starts it | yes           |
 | `skills/harness-library-refresh/SKILL.md`          | the refresh procedure                                          | yes           |
 | `hooks/hooks.json`, `hooks/checklist.tsx`          | the checklist panel (a plugin mod) the skills ask with         | yes           |
 | `types/index.d.ts`                                 | the panel's state contract, named in `plugin.json`             | yes           |
 | `tests/checklist.test.tsx`                         | the panel's tests (`claude plugin test .`)                     | yes           |
+| `tests/python/`                                    | the scripts' tests (`python -m unittest discover -s tests/python`): each script runs in a temporary home folder; `support.py` holds the sandbox | yes |
+| `.claude/settings.json`, `.claude/hooks/repo_check.py` | this repository's own checks: a Stop hook that runs `repo_check.py` (the rules of `.claude/CLAUDE.md` a program can test), and a prompt before `.claude-plugin/plugin.json` is edited | yes (not loaded by the plugin) |
 | `library/`                                         | practices, `bundles/`, `skill-cards/`, generated `INDEX.md`    | yes           |
 | `.claude-plugin/plugin.json`, `README.md`          | plugin manifest and overview                                   | yes           |
 | `.claude/CLAUDE.md`                                | instructions for working on this repository                    | yes (not loaded by the plugin) |
@@ -84,6 +90,14 @@ Two modes:
   since the last snapshot, new projects in full, and library practices revised since their decisions. The first
   run, an empty library, or `--full` covers everything.
 
+Either mode runs **basic** or **advanced** (built 2026-12-18; FUTURE_SUGGESTIONS.md item 19). Not everybody
+needs everything: a library practice is `baseline` or `advanced` (`tier` in its frontmatter). A basic run, the
+default, proposes the baseline practices and everything that isn't a library practice (security findings, the
+sweep, shared skills, the suggestion's own items, docs changes); it doesn't read the advanced entries in full,
+only counts from `INDEX.md` those that apply. `--advanced`, which `/harness-sync-advanced` passes, also proposes
+the advanced practices and maps each place's instructions and the checks behind them (built 2026-12-18;
+"Instructions and checks" below), in part 2 of the report.
+
 Steps (numbered as in `SKILL.md`):
 
 0. **Pick the projects (step 0,** built 2026-12-09): before any project file is read, `inventory.py --list --json`
@@ -96,14 +110,17 @@ Steps (numbered as in `SKILL.md`):
    The built-in `claude-code-guide` agent checks the docs for each item.
 2. **Inventory (steps 2-3):** `inventory.py --selected` lists the picked harnesses. Projects come from
    `~/.claude.json`, plus `extra_projects` and `scan_parents` in `config.json`; projects not picked are named
-   under "Not scanned" without being read. `--since last` compares with the snapshot.
+   under "Not scanned" without being read. `--since last` compares with the snapshot. An advanced run also runs
+   `checks.py --selected`.
 3. **Library (step 4):** `library.py sync` first brings the shared library's new and changed practices into the
    local copy, keeping the user's own edits. Then `library.py list` and `matrix` show which practices are open for
-   which target, and which bundles fit.
+   which target, and which bundles fit; they and `INDEX.md` mark the advanced practices, which a basic run only
+   counts.
 4. **Recommendations (step 5):** candidates from the suggestion, open practices, bundles, skill cards one of the
    user's skills falls short of (see "The library"), and docs changes; a sweep
    (lift, push down, duplicates, stale references, conflicts between levels, drift between mirrored copies); the
-   **security check** (below); harvest of good practices from the user's own harnesses; the impact check for every
+   **security check** (below); in an advanced run, the **map of instructions and checks** (below); harvest of good
+   practices from the user's own harnesses; the impact check for every
    global candidate (a global row says how many projects were not picked, so not checked); one decision per
    candidate.
 5. **Note practices for the library (step 6;** before 2026-12-09 this step wrote the library): new practices,
@@ -136,9 +153,17 @@ Steps (numbered as in `SKILL.md`):
    tick and Send, or answer in the chat (numbers, "explain <n>", changes to a row, changes of the user's own).
    Without the Artifact tool, the same report goes to `~/.claude/harness-sync/reports/YYYY-MM-DD.md` instead,
    with `- [ ]` rows and a `Note:` line under each for the user to fill in.
+   Since 2026-12-18 the report has **two parts**, so someone who isn't a developer can stop after the first:
+   **Part 1: For everyone** (the notice on secrets, security, and every change except advanced practices) and
+   **Part 2: Advanced**. In a basic run part 2 is one line: how many advanced suggestions fit, and the command
+   that shows them (`/harness:harness-sync-advanced`). In an advanced run it holds those rows, grouped by place,
+   numbers running on from part 1, with its own "tick all"; the Tick all at the end then takes part 1 only. In
+   the chat, "all" means part 1 and "all advanced" adds part 2. Each place in part 2 opens with its map of
+   instructions and checks: a count line and a folded table (below).
 7. **Confirm (step 8):** answers sent from the report are read from the page's data: ticked rows are picked, a
    note is a question (answered like "explain <n>") or a wish that changes the row, and the closing note holds the
-   user's own changes. "explain <n>" gets a plain answer in the chat first. The skill sums up what will happen
+   user's own changes. Each row says its part: an advanced row left unticked is only not picked, never declined.
+   "explain <n>" gets a plain answer in the chat first. The skill sums up what will happen
    and which outside folders the edits touch, asks "Is
    there anything you want adjusted before I start?" until the answer is no, then asks "Are you sure you want to
    start the adjustments?". On no, no harness file changes, and the next run finds the same changes again.
@@ -148,7 +173,8 @@ Steps (numbered as in `SKILL.md`):
    on yes or no. A change the report didn't propose is noted as a generic practice (a one-off fix gets no note);
    a changed row is noted as a change to its entry only when it improves the practice in general. Rows the user
    only picked or left out need nothing: step 6 already noted them.
-10. **Record (step 11):** a decision per proposed row, a `log.md` entry with the report link, the number of
+10. **Record (step 11):** a decision per proposed row (an advanced row left unticked gets none, so the next
+    advanced run offers it again), a `log.md` entry with the report link, the number of
     projects picked and the practices noted, `changelog.py --mark` and `inventory.py --record --selected` (projects
     not picked keep their earlier fingerprints). After a no, only the log entry.
 11. **Final report (step 12):** the same artifact is updated with the outcome, in the same plain style: a summary
@@ -222,8 +248,9 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
 
   Beyond known formats, it also finds: values assigned to secret-like names, also when the name is part of a
   longer one such as `DB_PASSWORD` or `artifactoryPassword`; credential files found by name (keystores, `.pfx`,
-  `.ppk`, `id_rsa`, `.netrc`), never read; and literal values under secret-like keys in `env`, MCP `env`,
-  `headers`, arguments and URLs. In skill folders it reads text files by extension and also `.env`, `.npmrc`,
+  `.ppk`, `id_rsa`, `.netrc`), never read; literal values under secret-like keys in `env`, MCP `env`,
+  `headers`, arguments and URLs; and a login written into an MCP server's or HTTP hook's URL
+  (`https://<token>@host`). In skill folders it reads text files by extension and also `.env`, `.npmrc`,
   `Dockerfile` and other files without one; in hook folders it reads every file.
 - **Permissions, MCP, hooks and instructions:** `bypassPermissions` and the switched-off bypass warning; allow
   rules for any shell command, a script interpreter with any arguments, network commands to outside hosts,
@@ -258,19 +285,33 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
 
   The output ends with what each place has. It never reads project files and never tests what a guard blocks.
   Based on OWASP's AI Agent Security and Secure Coding with AI cheat sheets and the OpenSSF Scorecard method.
+- **Installed plugins** (added 2026-12-18, FUTURE_SUGGESTIONS.md item 12): the plugins that are on at the user
+  level or in a picked project, except those from the company's catalogs (`team_marketplaces`) and Anthropic's.
+  Each version is checked once: `inventory.py --record` saves the versions (`plugins_checked` in `state.json`),
+  later runs list them as unchanged, and `--all-plugins` checks them again. Only what runs is read: hooks, MCP
+  and LSP servers, monitors, `bin/` files, skills and commands, and the scripts they start or keep in a skill's
+  folder; bundled code (`node_modules`, `dist`, minified files and the like) is named, never read. The user-level
+  checks run on those files, plus `plugin-download-run`, `plugin-hook-sends` (an HTTP hook to an outside
+  address) and `plugin-secrets-out` (a script that reads secrets and makes network calls) at High, and
+  `plugin-sends-out`, `plugin-reads-secrets` and `plugin-remote-mcp` at Medium. Every plugin finding's fix is
+  to turn the plugin off, uninstall it or tell its author. In the report, High and Critical become security rows
+  that turn the plugin off when ticked; Medium and Low go into one line per plugin in part 2 of an advanced run.
 - **Where it looks:** CLAUDE.md files, rules, agents, commands, skills (instructions, frontmatter and supporting
   scripts), hooks, settings, `.mcp.json`, project memory, the `mcpServers` sections of `~/.claude.json` (nothing
-  else in that file), and Claude Desktop's config. Not: project code, skills synced from claude.ai, the plugin's own
-  skills, or skills inside installed plugins.
+  else in that file), Claude Desktop's config, and installed plugins from other catalogs (above). Not: project
+  code, skills synced from claude.ai, the plugin's own skills, or plugins from the company's and Anthropic's
+  catalogs.
 - **Severity:** a known-format secret in a file tracked in a git repository with a remote is Critical (treat it as
   exposed); a possible secret is at most High until confirmed. Each finding carries a plain reason, a fix, the
   risk names from the OWASP Top 10 for LLM Applications, the OWASP Top 10 for Agentic Applications 2026
   (ASI01-ASI10) and, for MCP findings, the OWASP MCP Top 10 (2025 edition, still a beta: MCP01-MCP10), and its CWE
   weakness type (for example CWE-798 Use of Hard-coded Credentials). The report shows risk names and CWE only in
   each row's collapsed details.
-- **Never a value:** the script names keys and kinds of secrets only, masks anything secret-looking in the rules
-  and commands it quotes, and Claude never prints, moves or stores a secret value: the fix takes the value out of
-  the file and the user puts it in their environment or credential store, and rotates it when it was shared.
+- **Never a value:** the script names keys and kinds of secrets only, masks anything secret-looking in the rules,
+  commands and addresses it quotes (known formats, the value after a secret-like name, also `--name value` and
+  `Authorization: Bearer ...`, and the login part of an address; `inventory.py` masks hook commands the same way),
+  and Claude never prints, moves or stores a secret value: the fix takes the value out of the file and the user
+  puts it in their environment or credential store, and rotates it when it was shared.
 - **Claude's part:** confirm each finding by reading the line, drop false positives (noted in the report), check
   the uncertain parts of a Rule of Two finding against the tools the MCP servers really have, and look for what a
   script can't judge (prompt-injection wording, untrusted MCP servers or plugins, tool descriptions that carry
@@ -293,15 +334,45 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
   - Two false positives were dropped: secret names in a `gcloud` command and in a hook test.
   - A third, placeholders in a string with `\n` escapes, was fixed in the script during the run.
 - **Patterns and sources** in detail, the 43 secret formats recognised today,
-  40 to add later, and the guardrail coverage check (section 5):
+  40 to add later, the guardrail coverage check (section 5) and the plugin check (section 6):
   [SECURITY_PATTERNS.md](SECURITY_PATTERNS.md).
+
+## Instructions and checks
+
+Built 2026-12-18 (FUTURE_SUGGESTIONS.md item 23), for advanced runs only. From Böckeler's harness engineering
+article: a harness steers Claude with instructions before it acts and catches mistakes with checks after it acts;
+a rule that nothing checks gets broken, and a check that no instruction mentions makes Claude fail and retry.
+
+- **`checks.py --selected`** lists per place (the user level, each picked project): every check, meaning hooks of
+  every event and type from managed, user, project and local settings and from the plugins that are on there (each
+  with what its event lets it do, whether a program or a model decides, and why it may not run: it fails open, its
+  script is missing, or on Windows it covers Bash but not PowerShell), permission deny and ask rules, the sandbox,
+  and subagents whose name or description says they review; the instruction lines a program might check, whole
+  paragraphs and list items from CLAUDE.md files (with the files they import with `@`) and rules files, found by
+  keywords and tagged with a kind (commit or push, command, file or path, file format, before the turn ends,
+  companion change); and the feedback memories. Names and masked text only. Code blocks, headings and comments
+  are skipped.
+- **Claude pairs them** and drops what a program can't check. It proposes, as part 2 rows: a check for an
+  instruction nothing checks (in the form of the library entry that fits), a check for a correction that keeps
+  coming back in feedback memories, and one line of instruction for a hook in the user's or the project's own
+  settings that blocks something no instruction mentions. Guards for secrets and commands that can't be undone stay
+  security findings in part 1; the map points to them.
+- **In the report**, each place in part 2 opens with a plain count line ("7 of your instructions could be checked by
+  a program: 3 are, 4 aren't. 1 check has no instruction.") and a table folded under it: instruction, check or
+  "none", checked by a program, by Claude or not at all, and the row that proposes a fix. The words are
+  "instructions" and "checks", with a glossary line for each.
+- **Decided per instruction:** `library.py decide ... --item "<the instruction>"` records a map row on the entry
+  whose form it uses, so a no to one rule's check leaves the others open. `matrix` shows item decisions apart;
+  they never count as a decision on the practice.
+- Out of scope: CI pipelines, git hooks, `.gitignore`, and the project's own linters and tests unless a hook runs
+  them; whether a rule is right.
 
 ## Change tracking
 
 - At the end of a run, `inventory.py --record --selected` saves a SHA-256 fingerprint of every harness file of the
   user level, Desktop and the picked projects, grouped by level, skill supporting files and memories included. No
   file content is stored. Projects not picked keep the fingerprints of their last scan, so a project picked again
-  later is compared with that scan.
+  later is compared with that scan. It also saves the versions of the plugins the security check looked at.
 - A run stopped at "Are you sure you want to start the adjustments?" records no snapshot, so the next run sees
   the same changes.
 - `inventory.py --since last` marks files `NEW` or `CHANGED` and lists deleted files, new projects (reviewed in
@@ -347,7 +418,8 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 ## The library
 
 - One generic practice per Markdown file. The frontmatter holds id, title, category, level, mechanism,
-  applies-when, sources, verified-against, verified-on, updated, status, and optional `requires` and `related`.
+  applies-when, sources, verified-against, verified-on, updated, status, and optional `tier`, `requires` and
+  `related`.
   The body has Practice, Why, How and an optional Pitfalls section.
 - It stores Claude's recommended current form, even when a project declined it (decided 2026-11-23).
 - Only `harness-library-refresh` writes it (decided 2026-12-09; until then harness-sync wrote it after its
@@ -357,6 +429,12 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   harness files and the machine, never from a project's code.
 - `requires` links practices across levels. A shared project keeps its own copy of what it needs, because
   teammates don't have the user's `~/.claude`.
+- `tier` (since 2026-12-18): `baseline`, the default, or `advanced`, for a technique that changes how the user
+  steers Claude and pays off mainly for people who use Claude Code a lot. Security practices are never advanced,
+  and a baseline practice can't require an advanced one (`check` enforces it). Changing a tier doesn't bump
+  `updated`. Advanced so far: `turn-repeated-corrections-into-checks` and `claude-md-as-a-map`. An older
+  `library.py` (0.4.1) checks, lists, indexes and syncs a library with `tier` without a problem (tried
+  2026-12-18 in a sandbox); an older skill simply proposes the advanced practices in every run, as before.
 - **Bundles** are named sets of practices that work well together, complete under `requires`, and adopted
   member by member.
 - **Skill cards** (built 2026-12-09, `skill-cards/` in the library) point to whole skills others can install,
@@ -429,19 +507,20 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 | `inventory.py --show-selection`                    | the last pick, or "harness-sync has not run on this machine yet" |
 | `inventory.py [--selected] [--project P] [--memories]` | inventory of the user level, Desktop and the picked projects (or every project, or one) |
 | `inventory.py --since last` / `--since YYYY-MM-DD` | the same, with changes since the snapshot or a date         |
-| `inventory.py --record [--selected]`               | save the fingerprint snapshot (end of a run); with `--selected`, unpicked projects keep theirs |
+| `inventory.py --record [--selected]`               | save the fingerprint snapshot and the checked plugin versions (end of a run); with `--selected`, unpicked projects keep theirs |
 | `changelog.py [--since V] [--last N] [--all] [--grep RE]` | harness-related changelog lines                      |
 | `changelog.py --mark VERSION`                      | record the version and date of this run                     |
 | `library.py list [--older-than V]`                 | entries, bundles and skill cards with their last verification |
 | `library.py check` / `index`                       | lint the library, skill cards included / regenerate `INDEX.md` |
-| `library.py matrix [--target T] [--revised]`       | latest decision per practice and target                     |
+| `library.py matrix [--target T] [--revised]`       | latest decision per practice and target, and per item       |
 | `library.py deps ID --target T`                    | what a practice requires and whether the target has it      |
 | `library.py bundle ID --target T`                  | a bundle's members in apply order and what the target has   |
-| `library.py decide ID TARGET STATUS [--reason R]`  | record a decision on a practice or a skill card             |
+| `library.py decide ID TARGET STATUS [--reason R] [--item I]` | record a decision on a practice or a skill card, or on one item of it (the instruction a check is for) |
 | `library.py sync [--no-fetch]`                     | bring the shared library into the local copy (`--no-fetch`: the plugin's own copy only) |
 | `library.py marketplaces [--team A,B]`             | the marketplaces added on the machine, the team's marked; `--team` saves the team's pick |
 | `library.py marketplaces NAME... [--plugin P] [--fetch-to DIR]` | each plugin's skills, the file to read and the covering card; `--fetch-to` reads the marketplace's repository as it is now and plugins kept in their own repository |
-| `security.py [--selected \| --project P] [--json]`  | security check of the user level and the picked projects (or every project, or one), worst first |
+| `security.py [--selected \| --project P] [--json] [--all-plugins]` | security check of the user level, the picked projects (or every project, or one) and the installed plugins from other catalogs, worst first; `--all-plugins` also checks plugin versions an earlier run checked |
+| `checks.py [--selected \| --project P] [--json]`    | for an advanced run: per place, the checks, the instruction lines a program might check, and feedback memories |
 
 ## Status
 
@@ -502,6 +581,41 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   time's pick, instead of the sectioned question dialog (the user found the sections confusing in VS Code). The
   maintainer's machine loads the plugin from the repository through `CLAUDE_CODE_PLUGIN_DIRS`, so the panel shows
   there too; the three skill junctions were removed. Not tried yet: a session started after that change.
+- 2026-12-18: tests for the Python scripts (`tests/python/`, `unittest`): `library.py`, `inventory.py`,
+  `changelog.py`, `security.py` (no planted value printed, in text and JSON), `plugins.py` (local catalogs and a
+  stand-in `claude`, nothing installed) and the repository check. Every script runs in a temporary home folder
+  with the network cut. They found seven problems (FUTURE_SUGGESTIONS.md item 22). The three that could print a
+  secret value were fixed the same day: one mask in `inventory.py` (`SECRETISH`, `URL_USER`, `mask()`) now
+  covers `pwd`, `pat` and `access-key`, `Authorization: Bearer|Basic|token <x>`, `--name <x>` and the login part
+  of an address, and `security.py`'s `redact()` ends with it; `security.py` quotes an `http://` address by its
+  host alone and reports a login in an MCP server's or HTTP hook's URL as a secret. Run read-only on the
+  maintainer's machine, both scripts' output was unchanged. The other four were fixed too: `library.py check`
+  compares a URL's host without its port; `plugins.py` fetches the README, agents and hooks of a plugin kept
+  inside a catalog's repository; `inventory.py` prints its WARNING lines to stderr, so `--list --json` stays valid
+  JSON; `changelog.py --mark` writes `state.json` with LF.
+  `library.py`'s sharing check moved into `sharing_scanner()` so the repository check can use it; the move itself
+  left its output unchanged.
+- 2026-12-18: basic and advanced runs (FUTURE_SUGGESTIONS.md item 19). A `tier` field in the library:
+  `library.py check` validates it and keeps a baseline practice from requiring an advanced one, and `INDEX.md`,
+  `list`, `matrix`, `deps` and `bundle` mark the advanced practices. The report has two parts; `report-answers.js`
+  gives part 2 its own "tick all" and each answer its tier, and its closing Tick all then takes part 1 only (tried
+  in a browser with a test page). `/harness-sync-advanced` only starts harness-sync with `--advanced`. Not tried
+  yet: a full run in either mode, and the new skill in the `/` menu after a plugin reload.
+- 2026-12-18: the map of instructions and checks (FUTURE_SUGGESTIONS.md item 23): `checks.py`, `library.py decide
+  --item` and `matrix` per item, the step 5 sweep and the part 2 map in `SKILL.md`. `tests/python/test_checks.py`
+  covers every kind of check, whole-paragraph instructions with imports, the project pick, plugin hooks and
+  disabled plugins, and that no planted value is printed. Run read-only on the maintainer's machine over the saved
+  pick: 4 places, 56 instruction candidates, every hook and rule listed with its line. Not tried yet: a full
+  advanced run with the map in a report.
+- 2026-12-18: the security check of installed plugins (FUTURE_SUGGESTIONS.md item 12): `security.py` (the plugin
+  part, `--all-plugins`), `inventory.py` (which plugins are on and which catalogs are skipped; `--record` saves
+  the checked versions), `SKILL.md` steps 5, 7, 9, 11 and 12, and section 6 of `SECURITY_PATTERNS.md`.
+  `tests/python/test_security.py` covers every component that runs, bundled code left unread, the skipped
+  catalogs and turned-off plugins, project installs and the pick, once per version with `--record` and an
+  update, and that no planted value is printed. Run read-only on the maintainer's machine: one plugin checked
+  (one skill, nothing found), four skipped; three skipped company plugins scanned once for calibration gave five
+  Medium network-call findings, one possible secret and nothing High. Not tried yet: a full run with plugin rows
+  in a report.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel, and the panel in a terminal (its round trip returned
   an answer in VS Code on 2026-12-09); a full run of either skill with the pick.

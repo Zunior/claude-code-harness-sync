@@ -8,24 +8,25 @@ decided.
 |----|-------------------------------------------------------------|------------------------------------------------|
 | 1  | Ask users about their biggest pain with Claude Code setups  | not now: outside the scope                     |
 | 2  | Deeper use of Claude Code's built-in check commands         | idea                                           |
-| 3  | Review the community `harness-doctor` skill                 | idea                                           |
-| 4  | Where the shared library lives                              | decided: in the plugin's repo; flow in item 11 |
+| 3  | Review the community `harness-doctor` skill                 | idea: only the practice, kept 2026-12-18       |
+| 4  | Where the shared library lives                              | settled: download built; push in item 11       |
 | 5  | Package both skills as a plugin in the team marketplace     | in the dev catalog 2026-11-26; stable later    |
 | 6  | Keep the plugin current with new Claude Code releases       | decided: one scheduled cloud run, later        |
-| 7  | Starter bundles for projects without a harness              | dropped 2026-11-24                             |
 | 8  | How library additions are contributed and reviewed          | decided 2026-11-25: automatic (item 11)        |
 | 9  | Bundles, or linked practices only                           | open                                           |
-| 10 | Confirm before adjusting, then update the plugin repo       | confirm part built 2026-11-24; repo update decided in item 11 |
+| 10 | Confirm before adjusting, then update the plugin repo       | confirm built; push from refresh in item 11    |
 | 11 | Library flow, branch rules and releases                     | decided 2026-11-25; download built 2026-11-26  |
-| 12 | Security check of skills inside installed plugins           | idea                                           |
+| 12 | Security check of skills inside installed plugins           | built 2026-12-18                               |
 | 13 | More secret formats and MCP checks                          | idea: list of 40 in SECURITY_PATTERNS.md       |
 | 14 | The checklist panel: open questions                         | idea                                           |
 | 15 | A docs-only refresh                                         | idea                                           |
 | 16 | Skill cards from marketplaces: open points                  | idea                                           |
 | 18 | Guardrail coverage: next steps                              | idea; secret-file practice drafted (item 19)   |
-| 19 | Advanced practices: a tier, not a second skill              | decided 2026-12-12; three entries drafted      |
+| 19 | Advanced practices: a tier, not a second skill              | built 2026-12-18                               |
 | 20 | Report answers that reach the chat by themselves            | idea: needs a way to wake a local session      |
 | 21 | Secrets in one protected place: a notice in every report    | notice built 2026-12-14; file scan not chosen  |
+| 22 | Checks for this repository's own rules                      | built 2026-12-18                               |
+| 23 | Instructions and the checks behind them                     | built 2026-12-18                               |
 
 ## 1. Ask users about their biggest pain
 
@@ -97,19 +98,24 @@ sharing Harness Sync would pass that risk to colleagues.
 Worth taking: a library practice on **feedback sensors**, meaning the harness tells Claude which checks it can
 run itself (tests, linters, type checks, CI). Write it only after reading the repo's reference files.
 
+Decided (the user, 2026-12-18): keep only that practice, as an idea; the skill itself is neither used nor reviewed
+further. The map of instructions and checks (item 23) already pairs rules with the checks behind them and proposes
+missing checks; the practice would add what the map doesn't: telling Claude which of the project's own tests and
+linters it can run.
+
 ## 4. Where the shared library lives
 
-Decided on 2026-11-24: in the plugin's own repository. Prepared the same day: the local plugin repository holds
-`library/`, and `library_dir` in `~/.claude/harness-sync/config.json` points to it. The scheduled cloud run
-(item 6) and the plugin repo updates (item 10) work on that repository once it is pushed.
+Decided on 2026-11-24: in the plugin's own repository, in `library/`. Settled by item 11 (2026-11-25) and by the
+change of 2026-12-09 that left writing the library to `harness-library-refresh` alone.
 
-Open: how an installed user reads and writes the library. An installed plugin is a read-only cached copy, but
-harness-sync writes library entries (steps 6 and 10). Either each user points `library_dir` at their own clone of
-the plugin repository, or new entries reach the shared copy through pull requests (item 8).
-
-Decided on 2026-11-25 (item 11): every run downloads the library from the repository's `main` and pushes its
-additions to a `library/*` branch, which a pipeline merges automatically. The copy inside the installed plugin is
-only a fallback.
+- **Built (2026-11-26):** every run fetches `library/` from `main` into the user's local copy (`library.py sync`,
+  with the address in `library-source.json`) and keeps the user's own edits; the copy inside the installed plugin
+  is only a fallback. A library change reaches users once it is on `main`, without a plugin release.
+- **Not built:** new practices going back to the shared library by themselves. Item 11 plans a push from each
+  refresh to a `library/*` branch that a pipeline checks and merges into `main`. Until then, library changes reach
+  `main` through this repository, by hand.
+- On the maintainer's machine `library_dir` points to `library/` in this repository and `library_sync` is `false`,
+  so a sync never writes into the working copy.
 
 ## 5. Plugin in the team marketplace
 
@@ -145,12 +151,6 @@ Open: whether the run opens a pull request or commits directly (see item 8). Dec
 changes (item 11): a `library/*` branch that the pipeline merges, as for a user's run. Still open for its skill
 changes, which need a release.
 
-## 7. Starter bundles for projects without a harness (dropped)
-
-Proposed on 2026-11-24: offer a fitting bundle to a project that has no harness yet. Dropped the same day,
-because choosing a bundle needs the project's code, which is outside the scope. Pointing such projects to
-`/init` (item 2) is the alternative.
-
 ## 8. How library additions are contributed and reviewed
 
 Moved here on 2026-11-24 from the feedback document's questions: "Would you add practices to a shared library,
@@ -172,21 +172,19 @@ under those links. Revisit once real runs have produced bundles.
 
 ## 10. Confirm before adjusting, then update the plugin repo
 
-Proposed on 2026-11-24. Everything except the plugin repo update was built into the skill the same day (see "How
-a run works" in [CURRENT_SKILL.md](CURRENT_SKILL.md)):
+Proposed on 2026-11-24. The confirm part was built into the skill the same day; the repository update went to
+item 11 and, since 2026-12-09, belongs to `harness-library-refresh`.
 
-- **Built:** the report is the proposal, and no harness file changes before the user has checked it. The skill
-  asks "Is there anything you want adjusted before I start?" until the answer is no, then "Are you sure you want
-  to start the adjustments?". The library is written once after the analysis, and again only for changes the user
-  asked for that differ from the report, on yes or no. Rows the user only picked or left out are already in it.
-- **Later, with items 4 and 5:** after the adjustments, update the plugin repo in the background. The user may
-  make several suggestions or changes in one session, so the repo is updated once, when the user has finished,
-  not after each change. A harness-sync run that ends with its final report updates the plugin repo the same way.
-
-Open: how "finished" is recognised (the user says so, or the session ends).
-
-Decided on 2026-11-25 (item 11): the update is a push of the run's library changes to a `library/<user>-<date>`
-branch, which a pipeline checks and merges automatically. No commit to `main` and no pull request.
+- **Built (2026-11-24):** the report is the proposal, and no harness file changes before the user has checked it.
+  The skill asks "Is there anything you want adjusted before I start?" until the answer is no, then "Are you sure
+  you want to start the adjustments?" (see "How a run works" in [CURRENT_SKILL.md](CURRENT_SKILL.md)).
+- **Changed on 2026-12-09:** harness-sync no longer writes the library. It notes practices worth sharing in
+  `library-candidates.md`, once after the analysis and again for the user's own changes that differ from the
+  report, and `harness-library-refresh` writes the entries, only from the projects the user allows.
+- **Not built:** sending a refresh's library changes back to the plugin repository. Item 11 plans a push to a
+  `library/<user>-<date>` branch that a pipeline checks and merges into `main`, with no pull request. It belongs at
+  the end of a refresh, after its final report, so the earlier question of how to tell that the user has finished
+  no longer arises.
 
 ## 12. Security check of skills inside installed plugins
 
@@ -197,8 +195,37 @@ from Anthropic. Plugins run code on the user's machine, so a bad or compromised 
 
 Ideas: run the same checks over `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/` (hooks in
 `plugin.json`, `.mcp.json`, skills' `allowed-tools` and scripts), reported per plugin and separately from the
-user's own files, since the user can't edit a plugin, only remove or report it. Open: whether to skip plugins
-from marketplaces the user marks as trusted, and how to keep the noise down for large plugins.
+user's own files, since the user can't edit a plugin, only remove or report it.
+
+Decided (the user, 2026-12-18) and built the same day ("Security check" in [CURRENT_SKILL.md](CURRENT_SKILL.md),
+section 6 of [SECURITY_PATTERNS.md](SECURITY_PATTERNS.md)):
+
+- **Skipped:** plugins from the company's own marketplaces (`team_marketplaces` in `config.json`, which
+  `harness-library-refresh` saves) and from Anthropic's (the marketplaces `security.py` already treats as
+  Anthropic's: source repository under `anthropics/`). The guard check still counts their hooks as guards; they
+  are only not checked for harm.
+- **Once per version:** `installed_plugins.json` gives each plugin's version. The check remembers the versions it
+  has seen and checks only new plugins and new versions.
+- **Only plugins that are on,** for the user level and the picked projects (`enabledPlugins`, as `checks.py`
+  reads it). An installed plugin that is off doesn't run.
+- **Only what runs:** the plugin's hooks, its MCP servers (the command it starts or the URL it calls), its
+  skills' `allowed-tools`, and the scripts those name. Bundled code (`node_modules`, `dist`, minified files) is
+  not read; one line counts it.
+- **Harm only, from a fixed list:** sends data to an outside host; downloads and runs code (`| sh`, `iex`, an
+  unpinned `npx` package); reads secrets (`.env`, credential files, the whole environment); pre-approves broad
+  tools (any shell command without asking); turns off guards (`disableAllHooks`, bypass mode); starts an MCP
+  server at an unknown remote host. Nothing about style or quality.
+- **One line per plugin in the report** (name, marketplace, version, what it brings, "nothing found" or the
+  count), details folded. High and Critical findings get a row with a tick box in the Security section; Medium
+  and Low stay in the plugin's folded line, in part 2 (Advanced).
+- **"Keep it" is remembered per plugin and version.** Built through the versions `inventory.py --record` saves
+  at the end of a run, not as a separate decision: a plugin version shown in a report isn't shown again until
+  a new version is installed, as an unticked row isn't proposed again. A run stopped before the adjustments
+  saves nothing, so its plugins come back.
+- **Only the user's real options:** turn the plugin off, uninstall it, or tell its author; never "edit the
+  plugin".
+
+On this machine on 2026-12-18 that leaves one of the five installed plugins to check (typesafe).
 
 ## 13. More secret formats and MCP checks
 
@@ -277,25 +304,40 @@ Raised on 2026-12-12, with the guardrail coverage check (`security.py`, SECURITY
 
 Raised and decided on 2026-12-12, after a study of harness-engineering sources (OpenAI's harness engineering post,
 Böckeler on martinfowler.com, Anthropic's articles on long-running agents and harness design, OWASP's agentic
-guidance). Not built yet.
+guidance). Built on 2026-12-18, at the user's request: "not everybody needs everything".
 
 - **Decision.** Practices for advanced harness techniques go into the same library and the same `harness-sync` run,
   not into a separate `harness-sync-advanced` skill. A second skill would copy most of the flow (project pick,
   inventory, report, confirm, apply, record, harvest), compete with `harness-sync` for the same requests, and share
   its `state.json` and `decisions.jsonl`. `applies-when` already keeps a practice quiet until a harness shows its
   signal.
-- **To build.** A `tier` field in the entry format (`baseline`, the default, or `advanced`), checked by
-  `library.py check` and shown in `INDEX.md`; `level` can't carry it, because it says where a practice belongs. An
-  `--advanced` flag for `harness-sync`: without it, the advanced practices that apply are counted in one line at the
-  end of the report; with it, they are proposed like the others. `harness-library-refresh` re-verifies them like
-  every entry. When built, update CURRENT_SKILL.md and the feedback document.
+- **Built.**
+  - A `tier` field in the entry format (`baseline`, the default, or `advanced`; Tiers in `LIBRARY.md`), checked
+    by `library.py check`, which also keeps a baseline practice from requiring an advanced one, and marked in
+    `INDEX.md`, `list`, `matrix`, `deps` and `bundle`. `level` can't carry it, because it says where a practice
+    belongs.
+  - An `--advanced` flag for `harness-sync`, and a report in two parts. Part 1, "For everyone", holds the
+    notice on secrets, security and every change except advanced practices. Part 2, "Advanced", is one line in a
+    basic run (how many fit, and the command that shows them) and the advanced rows in an advanced run, with
+    their own "tick all"; the closing Tick all then takes part 1 only, so a press of it doesn't take on part 2.
+    A basic run reads no advanced entry in full. An advanced row left unticked gets no decision, so the next
+    advanced run offers it again. `harness-library-refresh` re-verifies advanced entries like every entry and
+    takes a note's tier when it writes one.
+  - `/harness-sync-advanced`, a skill of a few lines with `disable-model-invocation: true` that starts
+    harness-sync with `--advanced`. The decision above stands for a second procedure; the user asked for the
+    advanced run to show in the `/` menu, where a flag can't be seen. This skill copies none of the flow,
+    competes for no request (Claude can't start it; the docs keep such a skill in the menu) and shares the data
+    because it is the same run.
+  - Checked: an older `library.py` (0.4.1) checks, lists, indexes and syncs a library with `tier` without a
+    problem; an older skill proposes the advanced practices in every run, as before.
 - **Scope.** Harness files only. Platform work the same sources describe stays out: CI security gates, telemetry
   collectors and dashboards, sandbox VMs, agent identities, regulation. Only that would justify a separate skill,
   with its own inputs (CI configuration, infrastructure) and audience (a platform team).
 - **First entries** (drafted 2026-12-12, verified against 2.1.346): `turn-repeated-corrections-into-checks`
   (advanced: the steering loop), `claude-md-as-a-map` (advanced: a short CLAUDE.md that points to rules, skills and
-  docs) and `deny-secret-file-reads` (baseline: the library form of section 18's `guardrail-missing` fix). Until
-  `tier` exists they are ordinary entries, and harness-sync proposes them in normal runs.
+  docs) and `deny-secret-file-reads` (baseline: the library form of section 18's `guardrail-missing` fix). The
+  first two carry `tier: advanced` since 2026-12-18, with `updated` unchanged: the tier changes where a practice
+  is proposed, not what it recommends.
 - **Candidates for later**, each to be checked against the docs first: turn and budget limits on headless runs,
   PostToolUse checks (lint, typecheck) after edits, a progress file and feature list for long-running work, an
   evaluator with a written rubric, eval suites for shared skills, and telemetry export without prompt content.
@@ -339,3 +381,147 @@ Raised by the user on 2026-12-14, during a review run, and decided the same day.
     env file is seen near its root (today `deny-secret-file-reads` applies only when such files are found by name).
   - The practice is noted for the library (one protected place for a project's secrets); the refresh decides
     whether it becomes an entry of its own or stays the notice plus the entries it rests on.
+
+## 22. Checks for this repository's own rules
+
+Raised on 2026-12-18, from Böckeler's guides and sensors (martinfowler.com): a rule that nothing checks gets
+broken. Built the same day, as the first piece of that work.
+
+- **Built.**
+  - Tests for the Python scripts in `tests/python/` (`unittest`, standard library only). Every script runs in a
+    temporary home folder, with the network cut, and each test class fails when the real `~/.claude/harness-sync/`
+    changed.
+  - `.claude/hooks/repo_check.py`, run by a Stop hook in the repository's `.claude/settings.json`. It checks the rules
+    of `.claude/CLAUDE.md` that a program can test, against the files changed since the last commit: docs kept in
+    step with `skills/` and `hooks/`, generic skill text (with `library.py`'s own sharing check, lifted out of
+    `check` into `sharing_scanner`), the library checked and indexed, no personal data, LF and UTF-8, the version
+    and the manifest fields, the branch. It hands the turn back once per new set of findings and never blocks a
+    commit. It runs by hand too.
+  - An `ask` rule for `Edit(/.claude-plugin/plugin.json)`: the docs say auto mode still shows prompts from ask
+    rules, so a version change needs the user's click.
+  - `.gitignore` lines for the personal file names (`config.json`, `state.json`, `decisions.jsonl`, `log.md`, ...).
+- **Not chosen.** A git pre-commit hook: it needs `core.hooksPath` set in each clone, VS Code's commit box hides its
+  output unless it fails, and warning with a way out needs a commit-msg hook as well. A script run only by hand: a
+  rule with nothing that runs it.
+- **Not checked, on purpose.** "An idea not built yet goes to FUTURE_SUGGESTIONS.md" and "update the feedback
+  document" need judgment (the docs finding names the feedback document). "Don't also install the plugin on this
+  machine" is about the machine, not the repository.
+- **Found by the new tests, fixed the same day.** Three places where a value could be printed, against the
+  scripts' first promise. Their tests now run.
+  - `inventory.py`'s mask needed `=` or `:` right after the word, so the token in `Authorization: Bearer <token>`
+    (a hook command, for example) was printed in full. It now also takes `Authorization: Basic|token <x>`, a bare
+    `Bearer <x>`, `--name <x>` and `"name": "<x>"`.
+  - `security.py` quoted an `http://` address up to the first `/` or `:`, so a login in it
+    (`http://<token>@host/...`) was printed, and it wasn't reported as a secret either. It now quotes the host
+    alone (an IPv6 `[::1]` counts as this machine, which it didn't before), and a login in an MCP server's or HTTP
+    hook's URL is reported as "a secret in its URL". Every quoted address hides its login part (`https://***@host`),
+    in `inventory.py` too.
+  - `security.py`'s `redact()` masked names through `inventory.SECRETISH`, which lacked `pwd`, `pat` and
+    `access-key`, names the scan itself treats as secret. The mask now has them (`pat` only as a word of its own,
+    so `path` and `compat` stay readable), and `redact()` ends with `inventory.mask()`.
+  - Not chosen: a new known format "token in the user part of an address" for every file. Git addresses often
+    carry a plain organisation or user name before the `@`, so it would need the false-alarm review that
+    SECURITY_PATTERNS.md asks of a new format. The check covers MCP and HTTP hook addresses only, where a user
+    part is a login.
+- **Found by the new tests, also fixed the same day.** Their tests now run.
+  - `library.py check` took a URL's host with its port, so `.internal`, `.local`, `.corp`, `.lan` and
+    `private_hosts` hosts with a port passed. The host is now compared without its port and named without its
+    user part (where a token may sit); the message still shows the port.
+  - `plugins.py` read a plugin kept inside a catalog's repository from the catalog's sparse clone
+    (`.claude-plugin/`, `skills/`, `commands/` only), so its README, agents and hooks were listed as empty. The same
+    detail files as for a plugin in its own repository are now added to the catalog's clone first, one git call per
+    catalog before the details are read side by side (two threads must not change one checkout). The user's own
+    catalog copy, used when the catalog can't be read, is complete and left alone.
+  - `inventory.py`: with a `config.json` or `state.json` that isn't valid JSON, `--list --json` printed a WARNING
+    line before the JSON, so the output couldn't be parsed. The three WARNING lines now go to stderr; the Bash and
+    PowerShell tools still show them.
+  - `changelog.py --mark` wrote `state.json` with CRLF line endings on Windows; it now writes LF, as `inventory.py`
+    does.
+- **Found by the new tests, not fixed yet.**
+  - Minor: with a broken `state.json`, `inventory.py --selected` says "no saved pick" instead of naming the broken
+    file; `plugins.py`'s home-folder check compares paths as written, so a short (8.3) or linked spelling misses.
+- **Open.**
+  - Not tried live yet: the Stop hook's message reaching Claude, and the ask rule's prompt. Both need a session
+    started after `.claude/settings.json` was added.
+  - Running the tests in an Azure DevOps pipeline on pushes to `develop` and `main`.
+
+## 23. Instructions and the checks behind them
+
+Raised on 2026-12-18, from Böckeler's [Harness engineering for coding agent
+users](https://martinfowler.com/articles/harness-engineering.html) (martinfowler.com, 2 April 2026). A harness steers
+Claude with guides before it acts (CLAUDE.md, rules, skills) and corrects it with sensors after it acts (hooks,
+tests, a reviewer agent); a program decides some of them, a model the others. A rule with no check is followed until
+it isn't; a check with no rule makes Claude fail and retry. Designed on 2026-12-18 and built the same day, once the
+user agreed (choices under Decided, below).
+
+- **What the user sees.** Only in an advanced run, in part 2 of the report, each place (personal settings, each
+  picked project) opens with one plain line, such as "7 of your instructions could be checked by a program: 3 are,
+  4 aren't. 1 check has no instruction.", and a folded table: the instruction in a few words, the check behind it or
+  "none", checked by a program, by Claude or not at all, and the row that proposes a fix. The table has no tick
+  boxes: its proposals are ordinary part 2 rows. The report says "instructions" and "checks", never "guides" and
+  "sensors", and the glossary gets a line for each. A basic run's part 2 line adds "and a map of your instructions
+  and the checks behind them".
+- **What counts.**
+  - Instructions: lines in CLAUDE.md and rules files, and `feedback` memories, that ask for something a program
+    could test: an action with a command or a path ("never commit .env", "don't push to main"), a property of an
+    edited file ("LF line endings"), something that must have happened before the turn ends ("run the tests before
+    saying done"), a companion change ("update CURRENT_SKILL.md with the skill"). Rules that need judgment (clear
+    names, plain words, "ask when unsure") and skills, which are procedures, stay out of the map.
+  - Checks: hooks of every event and type (user, project and local settings, managed settings, and the plugins on
+    for that place), permission deny and ask rules, the sandbox's rules, and subagents set up as reviewers. Each is
+    marked as decided by a program (command hooks, rules) or by Claude (prompt and agent hooks, reviewer agents), as
+    blocking or reporting, and as possibly not running (it fails open, `disableAllHooks`, its script is missing).
+  - Out of scope, as for the whole skill: CI pipelines, git hooks, `.gitignore`, and linters or tests the project
+    runs on its own. A project's tool counts only when a harness hook runs it. Nothing judges whether a rule is right.
+- **What it proposes**, each as a part 2 row that waits for the user's confirmation like every row:
+  - a check for an instruction that a program could enforce and nothing does, in the form of the library entry that
+    fits (`stop-hook-verify-after-code-edits` for "run the tests", `scan-staged-files-before-commit-hook`,
+    `block-destructive-git-hook`, or a PostToolUse hook from `turn-repeated-corrections-into-checks` for a property
+    of the edited file), with the instruction cut to one line that names the check;
+  - a check for a correction that keeps coming back: the same correction in two or more `feedback` memories, or in a
+    memory and a CLAUDE.md line, in one place or across places (the signal of
+    `turn-repeated-corrections-into-checks`). When part 1 already moves that correction to the user level, the check
+    goes there too and its row "needs #n";
+  - an instruction for a check that has none: a hook in the user's or the project's own settings that blocks
+    something no instruction mentions gets one line where Claude reads it ("<what> is blocked by a hook: do
+    <alternative> instead"). Plugin hooks are listed, never proposed for: the user can't edit them.
+  - A check for a kind of rule that has no library form is noted for the library in step 6, like any harvest.
+- **Built on what exists.**
+  - Missing or weak guards against printing secrets, reading secret files and commands that can't be undone stay
+    `guardrail-missing` and `guardrail-weak` findings in part 1. The map lists those guards as checks or points to
+    their part 1 row, and proposes nothing twice.
+  - A new read-only script, `checks.py`, prints per place (1) every check, with `security.py`'s resolution of
+    settings files, plugin hooks and matchers (`managed_files`, `plugin_hook_files`, `matcher_covers`, `hook_script`)
+    and `inventory.py`'s `hook_entries`, and (2) the instruction lines that look checkable, found by keywords, with
+    `file:line`. It masks hook commands with `security.py`'s `redact`, never prints a value, and takes `--selected`
+    and `--json`. The program lists; Claude (Opus) pairs each instruction with its check, drops what isn't
+    checkable, and opens a hook's script when its name doesn't say what it does.
+  - `inventory.py --memories` already gives each memory's type, name and description, for the corrections that come
+    back.
+  - Only an advanced run calls `checks.py`, so a basic run stays as fast as now.
+- **Recording.** `library.py decide` keeps one decision per practice and place, so declining "turn this rule into a
+  check" for one rule would decline it for every rule there. Proposed: an optional `--item "<the instruction, in
+  short>"` on `decide`, kept in the decision and read by `matrix`, so each rule's check is decided on its own.
+  `decisions.jsonl` is personal and doesn't travel from `main` the way the library does, so no older script meets
+  the field. An unticked part 2 row still gets no decision.
+- **Built:** SKILL.md steps 2-3 (`checks.py` in an advanced run), 5 (the sweep item "Instructions and checks"), 7
+  (the map in part 2, the glossary lines, the basic run's line) and 11 (`--item`); `library.py decide --item` and
+  `matrix` per item; `tests/python/test_checks.py` and item tests in `test_library.py`; CURRENT_SKILL.md, the
+  README and the feedback document. Two things changed while building: an instruction is a whole paragraph or
+  list item (its wrapped lines joined), not one line; and a Bash-only hook isn't flagged on Windows when the same
+  script also runs for PowerShell at the same event. A first read-only run over the maintainer's pick found 4
+  places and 56 candidate instructions.
+- **Not chosen.**
+  - A map of every instruction line: most need judgment, and the table would bury the few a program can check.
+  - A reviewer subagent or prompt hook for the rules that need judgment: slower, costlier checks that a model
+    decides. A candidate for later.
+  - Reading CI configuration, git hooks or `.gitignore` for checks: outside the harness. Section 18's open point on
+    commit scanning stays open.
+  - The map in a basic run: it reads every instruction file of every picked place, which a basic run doesn't.
+- **Decided** (the user, 2026-12-18): `checks.py` as a new script, not lists that Claude builds from `inventory.py`
+  and `security.py` output each run (slower, and no test can hold it); a decision per rule with `--item`, not the
+  rule named in the reason of a decision for the practice (one "no" would hide that practice for every rule in that
+  place); the table folded under each place's count line (the recommendation, not changed).
+- **Open.**
+  - Not tried yet: a full advanced run with the map in a report.
+  - The keywords lean towards finding too many candidates; tune them after the first real runs.

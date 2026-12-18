@@ -3,12 +3,14 @@
 
    The page marks each proposal row, security rows included, with data-row="<its number>" and
    data-title="<its plain title>"; a shared-skill row also with data-kind="skill"; a group of rows that work
-   together with data-bundle="<bundle id>" on the element around them; and it ends with an empty
+   together with data-bundle="<bundle id>" on the element around them; part 2 of the report (the advanced
+   changes) with data-part="advanced" on the element around it; and it ends with an empty
    <section id="answers"></section>. This script adds a tick box (shared-skill rows: three ways) and a note box to
-   each row, a "tick all" button to each group, and the closing section: a note for anything else, Tick all,
-   Untick all and Send. Send saves the answers in the page's db at answers/latest, where Claude reads them; where
-   the page can't save (no db), it opens the same answers as text to copy into the chat. An unsent draft is kept in
-   this browser only. Every value is set as text, never as markup. */
+   each row, a "tick all" button to each group and to part 2, and the closing section: a note for anything else,
+   Tick all (part 1 only, when there is a part 2), Untick all and Send. Each answer row says its tier. Send saves
+   the answers in the page's db at answers/latest, where Claude reads them; where the page can't save (no db), it
+   opens the same answers as text to copy into the chat. An unsent draft is kept in this browser only. Every value
+   is set as text, never as markup. */
 {
   const DOC = 'answers/latest'
   const WAYS = [['use', 'Use the shared skill'], ['add', "Add what's missing to mine"], ['keep', 'Keep mine']]
@@ -39,6 +41,7 @@
   for (const row of document.querySelectorAll('[data-row]')) {
     const n = row.dataset.row
     const skill = row.dataset.kind === 'skill'
+    const tier = row.closest('[data-part="advanced"]') ? 'advanced' : 'baseline'
     const box = el('div', { className: 'ans' })
     let apply = null
     const ways = []
@@ -59,13 +62,15 @@
     box.append(note)
     const details = [...row.children].find(c => c.tagName === 'DETAILS')
     row.insertBefore(box, details || null)
-    rows.set(n, { row, skill, apply, ways, note })
+    rows.set(n, { row, skill, apply, ways, note, tier })
   }
 
-  for (const group of document.querySelectorAll('[data-bundle]')) {
+  for (const group of document.querySelectorAll('[data-bundle], [data-part="advanced"]')) {
     const members = [...group.querySelectorAll('[data-row]')].map(r => rows.get(r.dataset.row)).filter(c => c && !c.skill)
     if (!members.length) continue
-    const all = el('button', { type: 'button', className: 'ans-group', textContent: `Tick all ${members.length} in this group` })
+    const label = group.matches('[data-part]')
+      ? `Tick all ${members.length} advanced changes` : `Tick all ${members.length} in this group`
+    const all = el('button', { type: 'button', className: 'ans-group', textContent: label })
     all.addEventListener('click', () => {
       for (const c of members) c.apply.checked = true
       changed()
@@ -80,7 +85,9 @@
   const general = el('textarea', { rows: 3, placeholder: 'Anything else you want changed, or a question (optional)' })
   general.setAttribute('aria-label', 'Anything else')
   const count = el('span')
-  const tickAll = el('button', { type: 'button', textContent: 'Tick all' })
+  // With a part 2, Tick all takes part 1 only: advanced changes are ticked on purpose, with their own button.
+  const hasAdvanced = [...rows.values()].some(c => c.tier === 'advanced' && !c.skill)
+  const tickAll = el('button', { type: 'button', textContent: hasAdvanced ? 'Tick all in part 1' : 'Tick all' })
   const untickAll = el('button', { type: 'button', textContent: 'Untick all' })
   const send = el('button', { type: 'button', className: 'send', textContent: 'Send my answers to Claude' })
   const status = el('p')
@@ -106,6 +113,7 @@
       return {
         n: Number(n) || n,
         title: c.row.dataset.title || '',
+        tier: c.tier,
         apply: c.skill ? way === 'use' || way === 'add' : c.apply.checked,
         way,
         note: c.note.value.trim(),
@@ -151,7 +159,7 @@
     if (ev.target.closest('.ans, #answers') && ev.target !== text) changed()
   })
   tickAll.addEventListener('click', () => {
-    for (const c of rows.values()) if (!c.skill) c.apply.checked = true
+    for (const c of rows.values()) if (!c.skill && c.tier !== 'advanced') c.apply.checked = true
     changed()
   })
   untickAll.addEventListener('click', () => {

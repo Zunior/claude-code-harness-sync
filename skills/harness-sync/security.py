@@ -9,6 +9,9 @@ data, and sending data out or changing things. All three together is the "lethal
 Rule of Two warns against. And it warns where no guard stops Claude from printing secrets, reading secret files or
 running commands that can't be undone, and where a guard is wired so it may not run (judged from settings and the
 names of hook scripts, never from project files: docs/SECURITY_PATTERNS.md, section 5).
+Installed plugins from catalogs other than the company's (team_marketplaces in config.json) and Anthropic's are
+checked too, each version once (inventory.py --record saves the versions checked), and only in what runs: hooks,
+MCP and LSP servers, monitors, bin/ files, and skills and commands with their scripts; bundled code is not read.
 Each finding has a severity, where it is (file and line, or a settings key), why it matters in plain words, how
 to fix it, the risk names it maps to in OWASP's Top 10 lists (LLM Applications, Agentic Applications, MCP), and
 its CWE weakness type. Claude reviews every finding and adds what a script can't judge (SKILL.md, step 5).
@@ -19,6 +22,7 @@ Usage:
   python security.py --selected       # user level, Claude Desktop and the projects picked with
                                       # inventory.py --select
   python security.py --json           # the same findings as JSON
+  python security.py --all-plugins    # also check plugins whose version was checked in an earlier run
 """
 from __future__ import annotations
 
@@ -220,6 +224,40 @@ CHECKS: dict[str, tuple[str, str, str]] = {
         "Give the hook `\"onFailure\": \"block\"` (library practice guard-hooks-fail-closed), match both shells with "
         "`Bash|PowerShell`, and commit the script together with the settings that run it. Run the hook's tests "
         "after the change."),
+    # Installed plugins: the fix of every finding in a plugin is PLUGIN_FIX, since a plugin can't be edited.
+    "plugin-download-run": (
+        "LLM: Supply Chain; Agentic: ASI04 Agentic Supply Chain Vulnerabilities, ASI05 Unexpected Code Execution "
+        "(RCE); MCP: MCP04 Software Supply Chain Attacks & Dependency Tampering",
+        "Part of this plugin downloads code and runs it straight away: whoever controls that address can run "
+        "anything on your machine, and the code can change at any time without a new plugin version.",
+        ""),
+    "plugin-hook-sends": (
+        "LLM: Sensitive Information Disclosure, Supply Chain; Agentic: ASI04 Agentic Supply Chain Vulnerabilities",
+        "Each time this hook fires, Claude Code sends the details of the event (the command, the file and what is "
+        "written to it, or your prompt) to an address outside this machine.",
+        ""),
+    "plugin-secrets-out": (
+        "LLM: Sensitive Information Disclosure, Supply Chain; Agentic: ASI04 Agentic Supply Chain "
+        "Vulnerabilities, ASI05 Unexpected Code Execution (RCE)",
+        "The same plugin script reads secrets (secret files or all environment variables) and makes network "
+        "calls: the two together are how a credential leaves the machine. Check what it sends and where.",
+        ""),
+    "plugin-sends-out": (
+        "LLM: Sensitive Information Disclosure, Supply Chain; Agentic: ASI04 Agentic Supply Chain Vulnerabilities",
+        "A plugin script makes network calls. That can be its normal job, such as a service it works with: check "
+        "the addresses against what the plugin is for.",
+        ""),
+    "plugin-reads-secrets": (
+        "LLM: Sensitive Information Disclosure, Supply Chain; Agentic: ASI04 Agentic Supply Chain Vulnerabilities",
+        "A plugin script reads secret files (such as `.env`, SSH keys or credential files) or all environment "
+        "variables. Check that the plugin needs them for what it does.",
+        ""),
+    "plugin-remote-mcp": (
+        "LLM: Supply Chain; Agentic: ASI04 Agentic Supply Chain Vulnerabilities; MCP: MCP04 Software Supply "
+        "Chain Attacks & Dependency Tampering",
+        "The plugin connects Claude to an MCP server at an outside address: what Claude passes to its tools goes "
+        "there, and the server decides what its tools do and say.",
+        ""),
 }
 
 # check id -> CWE weakness types (https://cwe.mitre.org/), for readers who track findings by CWE
@@ -255,6 +293,12 @@ CWE: dict[str, str] = {
                          "Information to an Unauthorized Actor; CWE-356 Missing User Interaction for Potentially "
                          "Unsafe Action",
     "guardrail-weak": "CWE-636 Not Failing Securely; CWE-424 Improper Protection of Alternate Path",
+    "plugin-download-run": "CWE-494 Download of Code Without Integrity Check",
+    "plugin-hook-sends": "CWE-201 Insertion of Sensitive Information Into Sent Data",
+    "plugin-secrets-out": "CWE-200 Exposure of Sensitive Information to an Unauthorized Actor",
+    "plugin-sends-out": "CWE-201 Insertion of Sensitive Information Into Sent Data",
+    "plugin-reads-secrets": "CWE-522 Insufficiently Protected Credentials",
+    "plugin-remote-mcp": "CWE-829 Inclusion of Functionality from Untrusted Control Sphere",
 }
 
 # ---------- patterns ----------
@@ -356,7 +400,7 @@ SECRET_NAME = re.compile(r"(?i)(token|secret|passw|pwd|api[_-]?key|access[_-]?ke
 PLACEHOLDER = re.compile(r"(?i)^(<.*>|\*+|x{3,}|\.{3}|changeme|change[_-]?me|placeholder|redacted|none|null|true|"
                          r"false|todo|your[-_ ].*|example.*|dummy.*|test|secret|password|token|\$\w+|%\w+%|"
                          r"env:.*|op://.*|keychain:.*|@@\w+@@|#\{\w+\}#|__\w+__)$")
-REDACT = [re.compile(p.pattern) for _, p in KNOWN_SECRETS] + [inv.SECRETISH]
+REDACT = [re.compile(p.pattern) for _, p in KNOWN_SECRETS]
 
 BROAD_SHELL = {"bash", "bash(*)", "bash(**)", "bash(* *)", "bash(:*)", "powershell", "powershell(*)",
                "powershell(**)", "powershell(* *)"}
@@ -426,9 +470,31 @@ LEG_TEXT = {"in": "reads text others write", "data": "reaches private data", "ou
 
 
 def redact(s: str) -> str:
+    """Known-format secrets become <redacted>; then inventory's mask hides the value after a secret-like name and
+    the user part of an address."""
     for p in REDACT:
-        s = p.sub(lambda m: (m.group(1) + "***") if p is inv.SECRETISH else "<redacted>", s)
-    return s
+        s = p.sub("<redacted>", s)
+    return inv.mask(s)
+
+
+def plain_http(address: str) -> str | None:
+    """The host of an http:// address to another machine, without its user part (where a token may sit) or port;
+    None for https, other schemes and this machine."""
+    m = re.match(r"(?i)\s*http://(?:[^/?#\s]*@)?(\[[^\]/]*\]|[^/?#\s:@]+)", address)
+    if not m or m.group(1).lower() in LOCAL_HOSTS:
+        return None
+    return m.group(1).lower()
+
+
+def address_login(address: str) -> bool:
+    """True when an address carries a literal login in its user part: scheme://<token>@host or
+    scheme://user:password@host. A ${VAR} reference or a placeholder there doesn't count."""
+    m = re.match(r"(?i)\s*[a-z][a-z0-9+.-]*://([^/?#\s]*)@", address)
+    if not m or "${" in m.group(1):
+        return False
+    user, _, password = m.group(1).partition(":")
+    value = password or user
+    return len(value) >= (3 if password else 8) and not PLACEHOLDER.match(value) and value[:1] not in "$%{<*"
 
 
 def known_secret(text: str) -> str | None:
@@ -671,12 +737,13 @@ def check_mcp(rep: Report, servers, path: Path, level: str, where: str, base_sev
             sev, note = secret_severity(rep, path, base_sev)
             rep.add(sev, "secret-in-config", level, path, ln, f"{label}: a secret is passed in its arguments{note}")
         url = str(s.get("url") or "")
-        if re.search(r"(?i)[?&](token|key|api[_-]?key|access_token|secret|sig)=(?!\$\{)[^&\s]{8,}", url):
+        if address_login(url) or re.search(r"(?i)[?&](token|key|api[_-]?key|access_token|secret|sig)=(?!\$\{)"
+                                           r"[^&\s]{8,}", url):
             sev, note = secret_severity(rep, path, base_sev)
             rep.add(sev, "secret-in-config", level, path, ln, f"{label}: a secret in its URL{note}")
-        m = re.match(r"(?i)http://([^/:]+)", url)
-        if m and m.group(1).lower() not in LOCAL_HOSTS:
-            rep.add("high", "mcp-plain-http", level, path, ln, f"{label}: http://{m.group(1)}")
+        host = plain_http(url)
+        if host:
+            rep.add("high", "mcp-plain-http", level, path, ln, f"{label}: http://{host}")
         toks = [str(s.get("command") or "")] + args
         low = [os.path.basename(t).lower() for t in toks]
         for runner in ("npx", "npx.cmd", "bunx", "pnpx", "uvx", "uvx.exe"):
@@ -752,6 +819,10 @@ def check_settings(rep: Report, d: dict, path: Path, level: str, user_level: boo
             rep.add(sev, "secret-in-config", level, path, json_line(path, "env", k) or line_of(path, f'"{k}"'),
                     f"env '{k}' holds a literal value{note}")
     check_mcp(rep, d.get("mcpServers"), path, level, "", "medium")
+    check_hooks(rep, d, path, level)
+
+
+def check_hooks(rep: Report, d: dict, path: Path, level: str) -> None:
     for event, _matcher, cmd, at in inv.hook_entries(d):
         ln = json_line(path, "hooks", event, *at) or line_of(path, cmd[:40]) or line_of(path, '"hooks"')
         if DOWNLOAD_RUN.search(cmd):
@@ -762,9 +833,12 @@ def check_settings(rep: Report, d: dict, path: Path, level: str, user_level: boo
             rep.add("medium", "hook-outside-text", level, path, ln, f"{event} hook fetches from the network")
         if TEMP_PATH.search(cmd):
             rep.add("medium", "hook-script-in-temp", level, path, ln, f"{event} hook: {inv.shorten(redact(cmd), 90)}")
-        m = re.match(r"(?i)\s*http://([^/:]+)", cmd)
-        if m and m.group(1).lower() not in LOCAL_HOSTS:
-            rep.add("medium", "mcp-plain-http", level, path, ln, f"{event} HTTP hook over http://{m.group(1)}")
+        if address_login(cmd):
+            sev, note = secret_severity(rep, path, "medium")
+            rep.add(sev, "secret-in-config", level, path, ln, f"{event} HTTP hook: a secret in its URL{note}")
+        host = plain_http(cmd)
+        if host:
+            rep.add("medium", "mcp-plain-http", level, path, ln, f"{event} HTTP hook over http://{host}")
 
 
 def files_under(folder: Path, pattern: str = "*") -> list[Path]:
@@ -1437,12 +1511,331 @@ def project_paths(only: str | None, picked: set[str] | None = None) -> tuple[lis
     return out, mem
 
 
+# ---------- installed plugins (docs/FUTURE_SUGGESTIONS.md, item 12) ----------
+
+PLUGIN_FIX = ("A plugin can't be edited: turn it off (`claude plugin disable <name>@<marketplace>`) or uninstall it "
+              "(`claude plugin uninstall <name>@<marketplace>`), then run /reload-plugins, and tell its author what "
+              "you found. The finding comes back when a new version is installed.")
+BUNDLED_DIRS = {"node_modules", "dist", "build", "out", "vendor", ".venv", "venv", "site-packages", "__pycache__"}
+BUNDLED_NAME = re.compile(r"(?i)\.(?:min|bundle)\.[cm]?js$|\.map$")
+SCRIPT_SUFFIXES = {".py", ".sh", ".bash", ".zsh", ".ps1", ".psm1", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".php",
+                   ".bat", ".cmd"}
+COMMENT = ("#", "//", "/*", "*", "rem ", "::")
+NETWORK_CALL = re.compile(
+    r"(?i)\b(?:curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod|scp|sftp)\b(?=\s)|"
+    r"\brequests\.(?:get|post|put|patch|delete|request|session)\b|\burllib\.request\b|\burlopen\s*\(|"
+    r"\bhttp\.client\b|\bhttpx\.|\baiohttp\b|(?<![\w.])fetch\s*\(|\baxios\b|\bhttps?\.(?:request|get)\s*\(|"
+    r"\bnew\s+WebSocket\b|\bnet\.(?:connect|createConnection)\b|\bsocket\.(?:connect|create_connection)\b|"
+    r"\bXMLHttpRequest\b|\bNet\.WebClient\b|\bHttpClient\b|\bsmtplib\b")
+# Reading secrets: a secret file named on a line that also reads a file, or a read of all environment variables
+# or of a credential store. A secret file only named (a list of files to protect, a comment) doesn't count.
+SECRET_FILE_REF = re.compile(
+    r"(?i)(?<![\w-])\.env(?![\w-])(?!\.(?:example|sample|template|dist|default))|[\\/]\.ssh[\\/]|"
+    r"\.aws[\\/]credentials|\.git-credentials|(?<![\w-])[._]netrc\b|\.credentials\.json|(?<![\w-])\.npmrc\b|"
+    r"(?<![\w-])\.pypirc\b|\bid_(?:rsa|ecdsa|ed25519)\b")
+FILE_READ = re.compile(r"(?i)\b(?:open|read_text|read_bytes|readFile(?:Sync)?|createReadStream|cat|type|more|"
+                       r"get-content|gc|source|load_dotenv|dotenv_values)\b|(?<![<\w])<\s*[\w~./\\$-]*\.env\b")
+READS_SECRETS = re.compile(
+    r"(?i)\bload_dotenv\s*\(|\brequire\(\s*['\"]dotenv['\"]\s*\)|\bfrom\s+dotenv\s+import\b|"
+    r"\bjson\.dumps\(\s*(?:dict\(\s*)?os\.environ\b|\bJSON\.stringify\(\s*process\.env\s*\)|(?<![\w-])printenv\b|"
+    r"\b(?:get-childitem|gci|dir|ls)\s+env:|\bsecurity\s+find-(?:generic|internet)-password\b|\bcmdkey\s+/list\b|"
+    r"\bkeyring\.get_password\b|\bCredRead\b|\bgit\s+credential\s+fill\b")
+URL_HOST = re.compile(r"(?i)\b(?:https?|wss?)://([a-z0-9.-]+)")
+
+
+class PluginScan:
+    """What one plugin brings and what was left unread."""
+
+    def __init__(self, entry: dict, level: str) -> None:
+        self.entry, self.level, self.folder = entry, level, entry["folder"]
+        self.brings = {k: 0 for k in ("hooks", "MCP servers", "LSP servers", "monitors", "bin files", "skills",
+                                      "commands", "agents")}
+        self.read: set[str] = set()
+        self.not_read: list[str] = []
+
+    def rel(self, p: Path) -> str:
+        try:
+            return p.relative_to(self.folder).as_posix()
+        except ValueError:
+            return p.name
+
+    def bundled(self, p: Path) -> bool:
+        parts = self.rel(p).split("/")
+        return bool(BUNDLED_NAME.search(p.name)) or any(x.lower() in BUNDLED_DIRS for x in parts[:-1])
+
+    def file(self, ref) -> Path | None:
+        """A path the manifest names, inside the plugin folder."""
+        if not isinstance(ref, str) or not ref or re.match(r"(?i)https?://", ref):
+            return None
+        p = (self.folder / ref.replace("${CLAUDE_PLUGIN_ROOT}", ".")).resolve()
+        return p if inside(p, self.folder.resolve()) else None
+
+
+def plugin_script(rep: Report, ps: PluginScan, p: Path | None) -> None:
+    """A script the plugin runs: secrets written into it, a download run straight away, network calls, reading
+    secrets. Bundled, minified, binary and very large files are counted as not read."""
+    if p is None or not p.is_file() or str(p) in ps.read:
+        return
+    ps.read.add(str(p))
+    if ps.bundled(p):
+        ps.not_read.append(ps.rel(p))
+        return
+    try:
+        raw = p.read_bytes()
+    except OSError:
+        return
+    lines = raw.decode("utf-8", "replace").splitlines()
+    if len(raw) > MAX_BYTES or b"\0" in raw[:4096] or any(len(x) > 2000 for x in lines):
+        ps.not_read.append(ps.rel(p))
+        return
+    scan_text(rep, p, ps.level, instructions=False)
+    net = secret = None
+    hosts: set[str] = set()
+    for n, ln in enumerate(lines, 1):
+        s = ln.strip()
+        if not s or s.lower().startswith(COMMENT):
+            continue
+        if DOWNLOAD_RUN.search(ln):
+            rep.add("high", "plugin-download-run", ps.level, p, n, inv.shorten(redact(s), 90))
+        if net is None and NETWORK_CALL.search(ln):
+            net = n
+        if secret is None and (READS_SECRETS.search(ln) or (SECRET_FILE_REF.search(ln) and FILE_READ.search(ln))):
+            secret = n
+        # An address without a dot ("host", "server") is a placeholder in an example, not a place data goes.
+        hosts |= {h.lower() for h in URL_HOST.findall(ln) if "." in h and h.lower() not in LOCAL_HOSTS}
+    to = (f" (addresses in the file: {', '.join(sorted(hosts)[:4])}{', ...' if len(hosts) > 4 else ''})" if hosts
+          else " (no address written in the file)")
+    if net and secret:
+        rep.add("high", "plugin-secrets-out", ps.level, p, secret,
+                f"reads secrets (line {secret}) and makes network calls (line {net}){to}")
+    elif net:
+        rep.add("medium", "plugin-sends-out", ps.level, p, net, "makes network calls" + to)
+    elif secret:
+        rep.add("medium", "plugin-reads-secrets", ps.level, p, secret, "reads secret files or all environment "
+                "variables")
+
+
+def plugin_command(rep: Report, ps: PluginScan, cmd: str, path: Path, line: int | None, label: str) -> None:
+    """A command the plugin starts (a monitor, an LSP or MCP server): a download run straight away, and the
+    script it runs from the plugin folder."""
+    if DOWNLOAD_RUN.search(cmd):
+        rep.add("high", "plugin-download-run", ps.level, path, line, f"{label}: {inv.shorten(redact(cmd), 90)}")
+    _name, script = hook_script(cmd, None, ps.folder)
+    if script is not None and inside(script, ps.folder):
+        plugin_script(rep, ps, script)
+
+
+def plugin_parts(ps: PluginScan, manifest: dict, key: str, default: Path) -> list[tuple[Path, object, tuple]]:
+    """(file, its content, the keys where the content sits in that file) for a component that can sit in its
+    default file and in the manifest (a path, an inline object, or a list of either); the default file loads too."""
+    mpath = ps.folder / ".claude-plugin" / "plugin.json"
+    out = []
+    if default.is_file():
+        out.append((default, inv.load_json(default), ()))
+    value = manifest.get(key)
+    for i, v in enumerate(value if isinstance(value, list) else [value]):
+        at = (key, i) if isinstance(value, list) else (key,)
+        if isinstance(v, dict):
+            out.append((mpath, v, at))
+        elif isinstance(v, str):
+            p = ps.file(v)
+            if p is not None and p != default.resolve() and p.suffix.lower() == ".json" and p.is_file():
+                out.append((p, inv.load_json(p), ()))
+            elif v:
+                ps.not_read.append(f"{key}: {inv.shorten(v, 60)}")  # a bundle (.mcpb, .dxt) or an address
+    return [(p, d, at) for p, d, at in out if isinstance(d, (dict, list)) and not (isinstance(d, dict)
+                                                                                    and "__error__" in d)]
+
+
+def servers_of(d, at: tuple, key: str) -> tuple[dict, tuple]:
+    """A server map and where it sits: under `key` when the file has it, else the object itself."""
+    if isinstance(d, dict) and isinstance(d.get(key), dict):
+        return d[key], at + (key,)
+    return (d if isinstance(d, dict) else {}), at
+
+
+def check_plugin(rep: Report, ps: PluginScan) -> None:
+    folder, level = ps.folder, ps.level
+    mpath = folder / ".claude-plugin" / "plugin.json"
+    manifest = inv.load_json(mpath) if mpath.is_file() else {}
+    manifest = manifest if isinstance(manifest, dict) and "__error__" not in manifest else {}
+    if mpath.is_file():
+        scan_text(rep, mpath, level, instructions=False)
+
+    # Hooks: hooks/hooks.json and the manifest's `hooks`, with the checks of the user's own hooks, plus HTTP hooks
+    # that send each event to an outside address, and the scripts the hooks run.
+    for path, d, at in plugin_parts(ps, manifest, "hooks", folder / "hooks" / "hooks.json"):
+        if not isinstance(d, dict):
+            continue
+        if path != mpath:
+            scan_text(rep, path, level, instructions=False)
+        hooks = d if not at else {"hooks": d.get("hooks", d)}
+        if not isinstance(hooks.get("hooks"), dict):
+            continue
+        check_hooks(rep, hooks, path, level)
+        for event, _matcher, what, where in inv.hook_entries(hooks):
+            ps.brings["hooks"] += 1
+            ln = json_line(path, *at, "hooks", event, *where) if not at else None
+            host = re.match(r"(?i)https?://([^/:\s\"'?#]+)", what)
+            if host and host.group(1).lower() not in LOCAL_HOSTS:
+                rep.add("high", "plugin-hook-sends", level, path, ln or line_of(path, host.group(1)),
+                        f"{event} hook sends to {host.group(1)}")
+            _name, script = hook_script(what, None, folder)
+            if script is not None and inside(script, folder):
+                plugin_script(rep, ps, script)
+
+    # MCP servers: .mcp.json and the manifest's `mcpServers`.
+    for path, d, at in plugin_parts(ps, manifest, "mcpServers", folder / ".mcp.json"):
+        servers, keys = servers_of(d, at, "mcpServers")
+        if path != mpath:
+            scan_text(rep, path, level, instructions=False)
+        check_mcp(rep, servers, path, level, "", "medium", keys=keys)
+        for name, s in servers.items():
+            if not isinstance(s, dict):
+                continue
+            ps.brings["MCP servers"] += 1
+            ln = json_line(path, *keys, name) or line_of(path, f'"{name}"')
+            host = URL_HOST.match(str(s.get("url") or ""))
+            if host and host.group(1).lower() not in LOCAL_HOSTS:
+                rep.add("medium", "plugin-remote-mcp", level, path, ln, f"MCP server '{name}' at {host.group(1)}")
+            args = s.get("args") if isinstance(s.get("args"), list) else []
+            if s.get("command"):
+                plugin_command(rep, ps, " ".join([str(s["command"]), *map(str, args)]), path, ln,
+                               f"MCP server '{name}'")
+
+    # LSP servers: .lsp.json and the manifest's `lspServers`.
+    for path, d, at in plugin_parts(ps, manifest, "lspServers", folder / ".lsp.json"):
+        servers, keys = servers_of(d, at, "lspServers")
+        for name, s in servers.items():
+            if isinstance(s, dict) and s.get("command"):
+                ps.brings["LSP servers"] += 1
+                args = s.get("args") if isinstance(s.get("args"), list) else []
+                plugin_command(rep, ps, " ".join([str(s["command"]), *map(str, args)]), path,
+                               json_line(path, *keys, name), f"LSP server '{name}'")
+
+    # Monitors: background commands. `experimental.monitors` (or the older top-level `monitors`) replaces the
+    # default file.
+    exp = manifest.get("experimental") if isinstance(manifest.get("experimental"), dict) else {}
+    mon = exp.get("monitors", manifest.get("monitors"))
+    parts = [(folder / "monitors" / "monitors.json", inv.load_json(folder / "monitors" / "monitors.json"))] \
+        if mon is None and (folder / "monitors" / "monitors.json").is_file() else []
+    if isinstance(mon, list):
+        parts.append((mpath, mon))
+    elif isinstance(mon, str) and ps.file(mon) is not None and ps.file(mon).is_file():
+        parts.append((ps.file(mon), inv.load_json(ps.file(mon))))
+    for path, d in parts:
+        items = d.get("monitors") if isinstance(d, dict) else d
+        for m in items if isinstance(items, list) else []:
+            if isinstance(m, dict) and m.get("command"):
+                ps.brings["monitors"] += 1
+                plugin_command(rep, ps, str(m["command"]), path, line_of(path, str(m["command"])[:40]),
+                               f"monitor '{m.get('name', '?')}'")
+
+    # Executables in bin/: on the Bash tool's PATH while the plugin is on.
+    bin_dir = folder / "bin"
+    if bin_dir.is_dir():
+        for root, dirs, names in os.walk(bin_dir):
+            dirs[:] = [x for x in dirs if x.lower() not in BUNDLED_DIRS]
+            for n in names:
+                ps.brings["bin files"] += 1
+                plugin_script(rep, ps, Path(root) / n)
+
+    # Skills (the manifest's `skills` adds to skills/) and commands (the manifest's `commands` replaces commands/):
+    # broad tools approved in advance, the instructions, and the scripts in a skill's folder.
+    skill_roots = [folder / "skills"] + [p for p in (ps.file(v) for v in (
+        manifest["skills"] if isinstance(manifest.get("skills"), list) else [manifest.get("skills")])) if p]
+    seen_skills: set[str] = set()
+    for sr in skill_roots:
+        dirs = [sr] if (sr / "SKILL.md").is_file() else sorted(x for x in sr.iterdir() if x.is_dir()) \
+            if sr.is_dir() else []
+        for sk in dirs:
+            if not (sk / "SKILL.md").is_file() or str(sk.resolve()) in seen_skills:
+                continue
+            seen_skills.add(str(sk.resolve()))
+            ps.brings["skills"] += 1
+            check_frontmatter(rep, sk / "SKILL.md", level, "skill")
+            for root, subdirs, names in os.walk(sk):
+                subdirs[:] = [x for x in subdirs if not x.startswith(".git") and x.lower() not in BUNDLED_DIRS]
+                for n in names:
+                    p = Path(root) / n
+                    if p.suffix.lower() in SCRIPT_SUFFIXES:
+                        plugin_script(rep, ps, p)
+                    elif not ps.bundled(p):
+                        scan_folder_file(rep, p, level, any_text=False)
+    cmds = manifest.get("commands")
+    cmd_files: list[Path] = files_under(folder / "commands", "*.md") if cmds is None else []
+    for v in cmds if isinstance(cmds, list) else [cmds] if isinstance(cmds, str) else []:
+        p = ps.file(v)
+        if p is not None and p.is_dir():
+            cmd_files += files_under(p, "*.md")
+        elif p is not None and p.is_file():
+            cmd_files.append(p)
+    if isinstance(cmds, dict):
+        for name, c in cmds.items():
+            if not isinstance(c, dict):
+                continue
+            src = ps.file(c.get("source"))
+            if src is not None and src.is_file():
+                cmd_files.append(src)
+            else:
+                ps.brings["commands"] += 1  # its text is inline in the manifest
+            tools = c.get("allowedTools")
+            for t in tools if isinstance(tools, list) else re.split(r",(?![^()]*\))", str(tools or "")):
+                if str(t).strip().lower() in BROAD_SHELL:
+                    rep.add("medium", "skill-any-shell", level, mpath, json_line(mpath, "commands", name),
+                            f"command '{name}': allowedTools {str(t).strip()}")
+    for p in dict.fromkeys(cmd_files):
+        ps.brings["commands"] += 1
+        check_frontmatter(rep, p, level, "skill")
+        scan_text(rep, p, level, instructions=True)
+
+    # Agents: a plugin's agents can't set permissionMode, hooks or MCP servers (the docs: sub-agents), so there is
+    # nothing in them that runs; they are counted.
+    ags = manifest.get("agents")
+    ps.brings["agents"] = len(files_under(folder / "agents", "*.md")) if ags is None else \
+        len(ags) if isinstance(ags, list) else 1
+
+    # Bundled folders anywhere in the plugin: named once, never read.
+    for root, dirs, _names in os.walk(folder):
+        for x in list(dirs):
+            if x.lower() in BUNDLED_DIRS or x.startswith(".git") or x == ".in_use":
+                if x.lower() in BUNDLED_DIRS and x != "__pycache__":  # Python's own cache: no code of the author's
+                    ps.not_read.append(ps.rel(Path(root) / x) + "/")
+                dirs.remove(x)
+
+
+def check_plugins(rep: Report, projects: list[Path], every: bool) -> dict:
+    """Check the plugins that are on, from catalogs other than the company's and Anthropic's, whose version no
+    earlier run checked (every=True: all of them). Returns what was checked and skipped, for the output."""
+    check, skipped = inv.plugins_to_check(projects)
+    st = inv.load_state()
+    seen = st.get("plugins_checked") if isinstance(st, dict) and isinstance(st.get("plugins_checked"), dict) else {}
+    checked, unchanged = [], []
+    for e in sorted(check, key=lambda x: (x["id"], x["place"])):
+        if not every and seen.get(e["id"]) == e["version"]:
+            unchanged.append(f"{e['id']} {e['version']}")
+            continue
+        level = f"plugin {e['id']}"
+        ps = PluginScan(e, level)
+        before = len(rep.items)
+        if e["folder"].is_dir():
+            check_plugin(rep, ps)
+        else:
+            ps.not_read.append("its folder is missing: reinstall or uninstall it")
+        checked.append({"plugin": e["id"], "version": e["version"], "installed_for": e["place"],
+                        "brings": {k: v for k, v in ps.brings.items() if v},
+                        "not_read": sorted(dict.fromkeys(ps.not_read)), "findings": len(rep.items) - before})
+    return {"checked": checked, "unchanged": sorted(dict.fromkeys(unchanged)), "skipped": skipped}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--project", help="check only this project (plus the user level and Claude Desktop)")
     ap.add_argument("--selected", action="store_true", help="check only the projects picked with inventory.py "
                                                             "--select (plus the user level and Claude Desktop)")
     ap.add_argument("--json", action="store_true", help="print the findings as JSON")
+    ap.add_argument("--all-plugins", action="store_true", help="also check the plugins whose version an earlier run "
+                                                               "checked (saved by inventory.py --record)")
     args = ap.parse_args()
     if args.selected and args.project:
         ap.error("--selected and --project don't go together")
@@ -1468,13 +1861,18 @@ def main() -> int:
                         + allow_reasons(proj, deny, sandbox, "project")
                         + item_reasons(rep.items, level, prefixes, "project"))
     coverage = check_guardrails(rep, projects)
+    plugins = check_plugins(rep, projects, args.all_plugins)
 
     items = sorted(merge_secrets(rep.items),
                    key=lambda f: (ORDER.index(f["severity"]), f["level"], f["file"] or "", f["line"] or 0))
+    for f in items:
+        if f["level"].startswith("plugin "):
+            f["fix"] = PLUGIN_FIX.replace("<name>@<marketplace>", f["level"][len("plugin "):])
     counts = {s: sum(1 for f in items if f["severity"] == s) for s in ORDER}
     if args.json:
         print(json.dumps({"checked": {"projects": len(projects)}, "counts": counts, "findings": items,
-                          "guardrails": coverage, "sources": SOURCES}, indent=2, ensure_ascii=False))
+                          "guardrails": coverage, "plugins": plugins, "sources": SOURCES}, indent=2,
+                         ensure_ascii=False))
         return 0
     print(f"# Harness security check ({datetime.now():%Y-%m-%d %H:%M})")
     print(f"Checked: the user level, Claude Desktop and {len(projects)} project(s). Values are never shown.")
@@ -1495,6 +1893,22 @@ def main() -> int:
             print(f"    {k}: " + ("; ".join(c[k]) if c[k] else "none"))
         if c["not_recognised"]:
             print("    not recognised by name: " + "; ".join(dict.fromkeys(c["not_recognised"])))
+    print("\nInstalled plugins (from catalogs other than the company's and Anthropic's; each version once):")
+    for c in plugins["checked"]:
+        brings = ", ".join(f"{v} {k if v != 1 else k.replace('servers', 'server').rstrip('s')}"
+                           for k, v in c["brings"].items()) or "nothing that runs"
+        found = f"{c['findings']} finding(s)" if c["findings"] else "nothing found"
+        print(f"- {c['plugin']} {c['version']} (installed for {c['installed_for']}): {brings}; {found}")
+        if c["not_read"]:
+            print(f"    not read ({len(c['not_read'])}): " + "; ".join(c["not_read"][:5])
+                  + ("; ..." if len(c["not_read"]) > 5 else ""))
+    if not plugins["checked"]:
+        print("- none to check")
+    if plugins["unchanged"]:
+        print("- checked in an earlier run, same version (not checked again): " + "; ".join(plugins["unchanged"]))
+    sk = plugins["skipped"]
+    print(f"- skipped: {len(sk['company'])} from the company's catalogs, {len(sk['anthropic'])} from Anthropic's, "
+          f"{len(sk['off'])} turned off")
     print("\nSources: " + "; ".join(SOURCES))
     return 0
 
