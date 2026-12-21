@@ -27,6 +27,7 @@ decided.
 | 21 | Secrets in one protected place: a notice in every report    | notice built 2026-12-14; file scan not chosen  |
 | 22 | Checks for this repository's own rules                      | built 2026-12-18                               |
 | 23 | Instructions and the checks behind them                     | built 2026-12-18                               |
+| 24 | Library sync for users outside the team                     | idea                                           |
 
 ## 1. Ask users about their biggest pain
 
@@ -549,3 +550,11 @@ user agreed (choices under Decided, below).
 - **Open.**
   - Not tried yet: a full advanced run with the map in a report.
   - The keywords lean towards finding too many candidates; tune them after the first real runs.
+
+## 24. Library sync for users outside the team
+
+Raised on 2026-12-21, when the repository got a public copy on GitHub. `library-source.json` points to the team's
+Azure DevOps repository, so someone who installs the plugin from GitHub gets a "couldn't be fetched" note on every
+run and uses the library the plugin shipped with; the README tells them to set `library_source` in `config.json`.
+Options: read the source from where the plugin was installed (its marketplace or git address), try GitHub when Azure
+DevOps can't be reached, or keep the README note.

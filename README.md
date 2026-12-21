@@ -5,46 +5,48 @@ config, and the CLAUDE.md, rules, skills, agents, hooks, settings and memory of 
 them against the current official Claude Code docs and a shared library of practices, publishes a proposal
 report, and changes nothing until you have checked the report and confirmed.
 
-Status: in testing. It is listed in the team's dev catalog, `team-marketplace-dev`, from this repository's
-`develop` branch, and is not in the stable catalog yet.
+Status: in testing, used by one team first.
 
-## Install
+## What it does
 
-You need read access to the `<project>` Azure DevOps project, git, and Python 3 on your PATH as
-`python`.
+- **Asks first.** It reads only the projects you tick; your user level and the Claude Desktop config are always
+  included.
+- **Current docs.** It reads the Claude Code changelog since its last run and checks the docs pages behind each
+  proposal.
+- **Security check.** Secrets written into harness files (65 known formats; a value is never printed), permission
+  rules and modes that let Claude act without asking, risky MCP servers and hooks, installed plugins, instructions
+  that invite prompt injection, and projects where Claude may read text others write, reach private data and send
+  data out, all without asking (Meta's Agents Rule of Two). Findings carry OWASP Top 10 and CWE names.
+- **A report you check first.** A plain-language report with a tick box and a note per proposed change. Nothing
+  changes until you confirm.
+- **A practice library.** Proposals come from a library of practices, each checked against the docs. Good
+  practices found in your own harnesses are noted for it.
 
-1. Store your git login once. Claude Code runs git without showing a login prompt, so sign in from a terminal:
+## Try it
 
-   ```
-   git ls-remote https://dev.azure.com/<org>/<project>/_git/plugin.harness-sync
-   ```
+You need Claude Code, git, and Python 3 on your PATH as `python` (the scripts use only the standard library).
 
-2. In Claude Code, add the dev catalog and install the plugin:
+- **Install from this repository** (Claude Code 2.1.337 or later), at user scope:
 
-   ```
-   /plugin marketplace add https://dev.azure.com/<org>/<project>/_git/marketplace.team-dev
-   /plugin install harness@team-marketplace-dev
-   /reload-plugins
-   ```
+  ```
+  /plugin install OWNER/REPO
+  ```
 
-   The dev catalog can sit next to the stable one (`team-marketplace`); they have different names. Installing
-   `harness` from it changes nothing else. For a plugin you already have from the stable catalog, read the
-   dev catalog's README before you install its develop build, or both copies load.
+- **Or load it for one session** from a clone, without installing:
 
-3. Run `/harness:harness-sync`. It first asks which projects it may scan (a checklist panel, or one list in the chat
-   where the panel can't show, for example in a narrow terminal); later runs show your last pick already ticked. The
-   first run copies the shared practice library to `~/.claude/harness-sync/library/` and reviews everything you
-   picked.
+  ```
+  git clone https://github.com/OWNER/REPO.git
+  claude --plugin-dir ./REPO
+  ```
 
-## Updates
+Then run `/harness:harness-sync`. It first asks which projects it may scan.
 
-- **Library:** every run fetches the shared library from this repository's `main` with git and merges it into
-  your local copy, keeping files you changed yourself. No plugin update is needed for it.
-- **Skills:** `claude plugin marketplace update team-marketplace-dev`, then
-  `claude plugin update harness@team-marketplace-dev`. Claude Code keeps an installed build until `version` in
-  `.claude-plugin/plugin.json` changes; if an update doesn't arrive, uninstall and reinstall the plugin.
-- **Renamed on 2026-11-26** from `harness-sync` to `harness`. If you installed it under the old name, run
-  `/plugin install harness@team-marketplace-dev` once; your settings move to the new name by themselves.
+The library sync reads the team's repository first. Without access to it, the plugin uses the library it ships with
+and says so. To follow this repository's library instead, add this to `~/.claude/harness-sync/config.json`:
+
+```json
+{"library_source": {"url": "https://github.com/OWNER/REPO.git", "branch": "main", "path": "library"}}
+```
 
 ## Skills
 
@@ -71,3 +73,7 @@ copy stay in `~/.claude/harness-sync/`.
 
 See [docs/CURRENT_SKILL.md](docs/CURRENT_SKILL.md) for how a run works and
 [docs/FUTURE_SUGGESTIONS.md](docs/FUTURE_SUGGESTIONS.md) for what comes next.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
