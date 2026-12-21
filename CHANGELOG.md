@@ -3,7 +3,7 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
-## Unreleased
+## 0.5.1 — 2026-12-21
 
 - `/harness:harness-library-refresh` is marked experimental: its steps and results may still change.
 
