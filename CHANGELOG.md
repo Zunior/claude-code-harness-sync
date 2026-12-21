@@ -3,7 +3,7 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
-## Unreleased
+## 0.5.0 — 2026-12-21
 
 - **Security check:** 22 more secret formats (65 in all). New checks for MCP servers: an allow rule for every tool
   of a server (OWASP MCP02), the deprecated SSE transport, a project server named like one of yours but started
