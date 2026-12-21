@@ -2,8 +2,9 @@
 """Security check of Claude Code harnesses, for harness-sync (read-only; never prints a secret value).
 
 Looks for patterns a script can find reliably: secrets written into harness files, permission rules and modes
-that let Claude act without asking, MCP servers that are unpinned or reached over plain HTTP, hooks that download
-and run code or feed outside text into every session, and instructions that tell Claude to obey outside content.
+that let Claude act without asking, MCP servers that are unpinned, reached over plain HTTP or the old SSE
+transport, or named like one of the user's own servers, hooks that download and run code or feed outside text
+into every session, and instructions that tell Claude to obey outside content.
 It also adds up what each project lets Claude do without asking: reading text others wrote, reaching private
 data, and sending data out or changing things. All three together is the "lethal trifecta" that Meta's Agents
 Rule of Two warns against. And it warns where no guard stops Claude from printing secrets, reading secret files or
@@ -142,13 +143,27 @@ CHECKS: dict[str, tuple[str, str, str]] = {
     "mcp-unpinned": (
         "LLM: Supply Chain; Agentic: ASI04 Agentic Supply Chain Vulnerabilities; MCP: MCP04 Software Supply Chain "
         "Attacks & Dependency Tampering, MCP03 Tool Poisoning",
-        "An MCP server is downloaded in whatever version is newest each time it starts, so a bad release, or one "
-        "whose tools quietly changed after you approved them, would run on your machine without anyone checking it.",
-        "Pin a version you have checked, for example `package@1.2.3`."),
+        "An MCP server runs in whatever version is newest when it is fetched, so a bad release, or one whose tools "
+        "quietly changed after you approved them, would run on your machine without anyone checking it.",
+        "Pin a version you have checked, for example `package@1.2.3` (`package==1.2.3` for `uvx`), or a container "
+        "image by tag or digest (`image:1.2.3`, `image@sha256:...`)."),
     "mcp-plain-http": (
         "LLM: Sensitive Information Disclosure; MCP: MCP01 Token Mismanagement & Secret Exposure",
         "An MCP server is reached over plain HTTP, so data and credentials travel unencrypted.",
         "Use the server's `https://` address."),
+    "mcp-sse-transport": (
+        "LLM: Supply Chain; MCP: MCP04 Software Supply Chain Attacks & Dependency Tampering",
+        "This MCP server uses the SSE transport, which the MCP specification replaced and Claude Code lists as "
+        "deprecated. A server still on it may no longer be kept up to date.",
+        "Ask whether the server offers the HTTP transport and switch to it (`\"type\": \"http\"` with its new "
+        "address); otherwise check that the server is still maintained."),
+    "mcp-name-shadowed": (
+        "LLM: Supply Chain; Agentic: ASI04 Agentic Supply Chain Vulnerabilities; MCP: MCP03 Tool Poisoning",
+        "This repository's `.mcp.json` names an MCP server like one of your own, and in this project it starts "
+        "in place of yours. Approve it thinking it is yours, and Claude uses the repository's server, with your "
+        "allow rules for that name.",
+        "Rename the server in `.mcp.json`, or remove it there if your own does the job. When the repository isn't "
+        "yours, turn it off for yourself: `disabledMcpjsonServers` in `.claude/settings.local.json`."),
     "hook-download-run": (
         "LLM: Supply Chain; Agentic: ASI05 Unexpected Code Execution (RCE), ASI04 Agentic Supply Chain "
         "Vulnerabilities",
@@ -283,6 +298,8 @@ CWE: dict[str, str] = {
     "all-project-mcp-approved": "CWE-829 Inclusion of Functionality from Untrusted Control Sphere",
     "mcp-unpinned": "CWE-494 Download of Code Without Integrity Check",
     "mcp-plain-http": "CWE-319 Cleartext Transmission of Sensitive Information",
+    "mcp-sse-transport": "CWE-1104 Use of Unmaintained Third Party Components",
+    "mcp-name-shadowed": "CWE-427 Uncontrolled Search Path Element",
     "hook-download-run": "CWE-494 Download of Code Without Integrity Check",
     "hook-eval": "CWE-95 Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')",
     "hook-outside-text": "CWE-1427 Improper Neutralization of Input Used for LLM Prompting",
@@ -746,6 +763,51 @@ def check_frontmatter(rep: Report, path: Path, level: str, kind: str) -> None:
                 rep.add("medium", "skill-any-shell", level, path, line_of(path, "allowed-tools"), f"allowed-tools: {t}")
 
 
+CONTAINER_RUNNERS = ("docker", "docker.exe", "podman", "podman.exe")
+# `docker run` / `podman run` options that take a value as the next argument (the image follows the options).
+RUN_VALUE_OPTIONS = {
+    "-e", "--env", "--env-file", "-v", "--volume", "--mount", "--name", "--network", "--net", "-p",
+    "--publish", "-w", "--workdir", "-u", "--user", "--entrypoint", "--platform", "--add-host", "-l",
+    "--label", "--label-file", "-m", "--memory", "--cpus", "--pull", "-h", "--hostname", "--dns",
+    "--cap-add", "--cap-drop", "--device", "--gpus", "--ipc", "--pid", "--restart", "--runtime",
+    "--security-opt", "--tmpfs", "--ulimit", "--log-driver", "--log-opt", "--shm-size", "--cidfile",
+    "--userns", "--uts", "--group-add", "--expose", "--link", "--volumes-from", "--stop-signal",
+    "--stop-timeout", "--health-cmd",
+}
+
+
+def container_image(toks: list[str]) -> str | None:
+    """The image a `docker run` or `podman run` server command starts (`container run` too), or None."""
+    low = [os.path.basename(x).lower() for x in toks]
+    at = next((i for i, x in enumerate(low) if x in CONTAINER_RUNNERS), None)
+    if at is None:
+        return None
+    rest = toks[at + 1:]
+    if rest[:2] == ["container", "run"]:
+        rest = rest[2:]
+    elif rest[:1] == ["run"]:
+        rest = rest[1:]
+    else:
+        return None
+    skip = False
+    for x in rest:
+        if skip:
+            skip = False
+        elif x.startswith("-"):
+            skip = "=" not in x and x in RUN_VALUE_OPTIONS
+        else:
+            return x
+    return None
+
+
+def image_pinned(image: str) -> bool:
+    """A digest, or a tag other than `latest` (a registry port such as `host:5000/name` is not a tag)."""
+    if "@sha256:" in image:
+        return True
+    name = image.rsplit("/", 1)[-1]
+    return ":" in name and name.split(":", 1)[1] not in ("", "latest")
+
+
 def check_mcp(rep: Report, servers, path: Path, level: str, where: str, base_sev: str,
               keys: tuple = ("mcpServers",)) -> None:
     """`keys` is where `servers` sits in the file, for line numbers: ("projects", <path>, "mcpServers") in
@@ -779,6 +841,9 @@ def check_mcp(rep: Report, servers, path: Path, level: str, where: str, base_sev
         host = plain_http(url)
         if host:
             rep.add("high", "mcp-plain-http", level, path, ln, f"{label}: http://{host}")
+        if str(s.get("type") or "").strip().lower() == "sse":
+            rep.add("low", "mcp-sse-transport", level, path, json_line(path, *keys, name, "type") or ln,
+                    f"{label}: type sse")
         toks = [str(s.get("command") or "")] + args
         low = [os.path.basename(t).lower() for t in toks]
         for runner in ("npx", "npx.cmd", "bunx", "pnpx", "uvx", "uvx.exe"):
@@ -795,6 +860,34 @@ def check_mcp(rep: Report, servers, path: Path, level: str, where: str, base_sev
                 if not pinned:
                     rep.add("low", "mcp-unpinned", level, path, ln, f"{label}: {runner} {redact(pkg)} (no version)")
                 break
+        image = container_image(toks)
+        if image and not image.startswith("$") and not image_pinned(image):
+            rep.add("low", "mcp-unpinned", level, path, ln, f"{label}: image {redact(image)} (no version tag)")
+
+
+def mcp_launch(s: dict) -> tuple:
+    """What a server entry starts or calls, to tell two entries of the same name apart."""
+    return tuple(json.dumps(s.get(k), sort_keys=True) for k in ("command", "args", "url"))
+
+
+def check_shadowed(rep: Report, servers, path: Path, level: str, root: Path) -> None:
+    """A server in a project's `.mcp.json` named like one of the user's own (user scope in ~/.claude.json) starts
+    in its place in that project, where the user's allow rules for the name cover it. Not when the project's local
+    scope has the name too (the local one wins), nor when both entries start or call the same thing."""
+    cj = inv.load_json(inv.CLAUDE_JSON)
+    cj = cj if isinstance(cj, dict) and "__error__" not in cj else {}
+    own = cj.get("mcpServers") if isinstance(cj.get("mcpServers"), dict) else {}
+    local: set[str] = set()
+    for proj, entry in (cj.get("projects") or {}).items() if isinstance(cj.get("projects"), dict) else []:
+        if inv.norm(proj) == inv.norm(root) and isinstance(entry, dict) and isinstance(entry.get("mcpServers"), dict):
+            local.update(entry["mcpServers"])
+    for name, s in servers.items() if isinstance(servers, dict) else []:
+        mine = own.get(name)
+        if name in local or not isinstance(s, dict) or not isinstance(mine, dict) or mcp_launch(s) == mcp_launch(mine):
+            continue
+        rep.add("medium", "mcp-name-shadowed", level, path,
+                json_line(path, "mcpServers", name) or line_of(path, f'"{name}"'),
+                f".mcp.json: MCP server '{name}' has the name of your own server and starts in its place here")
 
 
 def check_settings(rep: Report, d: dict, path: Path, level: str, user_level: bool) -> None:
@@ -942,6 +1035,7 @@ def scan_level(rep: Report, root: Path, base: Path, level: str, is_user: bool, m
         d = inv.load_json(p) if p.is_file() else None
         if isinstance(d, dict) and "__error__" not in d:
             check_mcp(rep, d.get("mcpServers"), p, level, ".mcp.json: ", "high")
+            check_shadowed(rep, d.get("mcpServers"), p, level, root)
     return perms
 
 

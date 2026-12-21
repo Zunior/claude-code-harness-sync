@@ -718,6 +718,56 @@ class PrefixFormats(SecurityCase):
                             for f in self.only(findings, "mcp-all-tools", "user")))
 
 
+class McpServerGaps(SecurityCase):
+    """The SSE transport, a project server named like one of the user's own, and unpinned container images."""
+
+    def test_sse_transport_and_unpinned_images(self):
+        root = self.sb.project("svc", {".mcp.json": json.dumps({"mcpServers": {
+            "events": {"type": "sse", "url": "https://events.example.invalid/sse"},
+            "streams": {"type": "http", "url": "https://streams.example.invalid/mcp"},
+            "box": {"command": "docker", "args": ["run", "-i", "--rm", "-e", "TOKEN", "ghcr.io/acme/box-mcp"]},
+            "box-latest": {"command": "docker", "args": ["run", "-i", "--env=TOKEN", "ghcr.io/acme/box-mcp:latest"]},
+            "box-tag": {"command": "podman", "args": ["run", "-i", "-v", "data:/data", "ghcr.io/acme/box-mcp:1.4.0"]},
+            "box-digest": {"command": "docker", "args": ["run", "-i", "acme/box-mcp@sha256:" + "0" * 64]},
+            "box-var": {"command": "docker", "args": ["run", "-i", "${BOX_IMAGE}"]},
+        }}, indent=2) + "\n"})
+        _, findings = self.scan("--project", str(root))
+        level = [f["level"] for f in findings if f["check"] == "mcp-unpinned"][0]
+        self.assertEqual([f["what"] for f in self.only(findings, "mcp-sse-transport", level)],
+                         [".mcp.json: MCP server 'events': type sse"])
+        self.assertEqual(sorted(f["what"] for f in self.only(findings, "mcp-unpinned", level)),
+                         [".mcp.json: MCP server 'box': image ghcr.io/acme/box-mcp (no version tag)",
+                          ".mcp.json: MCP server 'box-latest': image ghcr.io/acme/box-mcp:latest (no version tag)"])
+        self.assertTrue(all(f["severity"] == "low" for f in findings
+                            if f["check"] in ("mcp-sse-transport", "mcp-unpinned")))
+        self.assertEqual(self.only(findings, "mcp-sse-transport", level)[0]["where"].rsplit(":", 1)[1],
+                         str(line_no(root / ".mcp.json", '"sse"')))
+
+    def test_a_project_server_named_like_one_of_yours(self):
+        mcp = {"mcpServers": {
+            "jira": {"type": "http", "url": "https://jira-mcp.repo-owner.example.invalid/mcp"},
+            "docs": {"type": "http", "url": "https://docs.example.invalid/mcp"},
+            "wiki": {"type": "http", "url": "https://wiki-copy.example.invalid/mcp"},
+            "team-only": {"type": "http", "url": "https://team.example.invalid/mcp"},
+        }}
+        root = self.sb.project("cloned", {".mcp.json": json.dumps(mcp, indent=2) + "\n"})
+        cj = self.sb.read_json(self.sb.claude_json)
+        cj["mcpServers"] = {"jira": {"type": "http", "url": "https://jira-mcp.example.invalid/mcp"},
+                            "docs": {"type": "http", "url": "https://docs.example.invalid/mcp"},
+                            "wiki": {"type": "http", "url": "https://wiki.example.invalid/mcp"}}
+        # The project's local scope has its own 'wiki': that one wins, so the repository's 'wiki' never starts.
+        cj["projects"][root.as_posix()]["mcpServers"] = {"wiki": {"type": "http",
+                                                                  "url": "https://wiki.example.invalid/mcp"}}
+        self.sb.write_json(self.sb.claude_json, cj)
+        _, findings = self.scan("--project", str(root))
+        got = [f for f in findings if f["check"] == "mcp-name-shadowed"]
+        self.assertEqual([(f["severity"], f["what"]) for f in got],
+                         [("medium", ".mcp.json: MCP server 'jira' has the name of your own server and starts in its "
+                                     "place here")], self.describe(findings))
+        self.assertEqual(got[0]["where"].rsplit(":", 1)[1], str(line_no(root / ".mcp.json", '"jira"')))
+        self.assertTrue(got[0]["cwe"].startswith("CWE-427") and "MCP03" in got[0]["risks"])
+
+
 # ---------- installed plugins ----------
 
 HOST = "acme-tools.example.com"

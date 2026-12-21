@@ -3,7 +3,7 @@
 As of 2026-12-21 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
 team's marketplaces, the `/company-plugins` skill, the guardrail coverage check, answers ticked and sent from the
 report, basic and advanced runs, the map of instructions and checks, the security check of installed plugins, and
-22 more secret formats with the MCP02 check; docs and changelog last checked up to 2.1.331).
+22 more secret formats and four MCP checks; docs and changelog last checked up to 2.1.331).
 
 Harness Sync is a pair of Claude Code skills, published as the `harness` plugin in the team's dev catalog
 (`team-marketplace-dev`; commands `/harness:harness-sync` and `/harness:harness-library-refresh`; named
@@ -255,12 +255,13 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
   `headers`, arguments and URLs; and a login written into an MCP server's or HTTP hook's URL
   (`https://<token>@host`). In skill folders it reads text files by extension and also `.env`, `.npmrc`,
   `Dockerfile` and other files without one; in hook folders it reads every file.
-- **Permissions, MCP, hooks and instructions:** `bypassPermissions` and the switched-off bypass warning; allow
-  rules for any shell command, a script interpreter with any arguments, network commands to outside hosts,
-  destructive commands, writes anywhere, or any web page; `additionalDirectories` reaching a whole drive or the
-  home folder; `enableAllProjectMcpServers`;
-  unpinned `npx`/`uvx` MCP servers and plain-HTTP servers; hooks that download and run code, evaluate text, fetch
-  outside text at session or prompt start, or run scripts from temp folders; subagents with
+- **Permissions, MCP, hooks and instructions:** `bypassPermissions` and the switched-off bypass warning; allow rules
+  for any shell command, a script interpreter with any arguments, network commands to outside hosts, destructive
+  commands, writes anywhere, or any web page; `additionalDirectories` reaching a whole drive or the home folder;
+  `enableAllProjectMcpServers`; unpinned `npx`/`uvx` MCP servers and plain-HTTP servers; since 2026-12-21 also
+  unpinned container images, servers on the deprecated SSE transport, and a server in a project's `.mcp.json` named
+  like one of the user's own, which starts in its place there (Medium); hooks that download and run code, evaluate
+  text, fetch outside text at session or prompt start, or run scripts from temp folders; subagents with
   `permissionMode: bypassPermissions`; skills whose `allowed-tools` allow any shell command; instructions and
   memories that tell Claude to act on outside content or start without permission prompts; marketplaces not from
   Anthropic (one information line); since 2026-12-21, allow rules for every tool of an MCP server (`mcp__server`,
@@ -626,6 +627,10 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   `tests/python/test_security.py` plants one fake per format and checks that each is named and never printed, that
   look-alikes stay quiet, and the severity per MCP rule. Run read-only on the maintainer's machine: none of the new
   formats matched anything; the MCP02 check found three Low rules, for two read-only servers.
+- 2026-12-21: three more MCP checks (FUTURE_SUGGESTIONS.md item 13): the SSE transport, a project server named like
+  one of the user's own, and unpinned container images, in `security.py` and section 2 of `SECURITY_PATTERNS.md`, with
+  tests in `tests/python/test_security.py`. Run read-only on the maintainer's machine: one Low finding, a user-scope
+  server on the SSE transport.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel, and the panel in a terminal (its round trip returned
   an answer in VS Code on 2026-12-09); a full run of either skill with the pick.

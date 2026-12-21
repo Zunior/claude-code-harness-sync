@@ -17,7 +17,7 @@ decided.
 | 10 | Confirm before adjusting, then update the plugin repo       | confirm built; push from refresh in item 11    |
 | 11 | Library flow, branch rules and releases                     | decided 2026-11-25; download built 2026-11-26  |
 | 12 | Security check of skills inside installed plugins           | built 2026-12-18                               |
-| 13 | More secret formats and MCP checks                          | decided 2026-12-21; steps 1 and 2 built        |
+| 13 | More secret formats and MCP checks                          | built 2026-12-21; the rest only on need        |
 | 14 | The checklist panel: open questions                         | idea                                           |
 | 15 | A docs-only refresh                                         | idea                                           |
 | 16 | Skill cards from marketplaces: open points                  | idea                                           |
@@ -250,6 +250,20 @@ Decided (the user, 2026-12-21), in this order:
 Steps 1 and 2 were built on 2026-12-21 (tests in `tests/python/test_security.py`); a read-only run on the
 maintainer's machine gave no false alarms from the new formats and three Low MCP02 findings. The list to add now
 holds 18 context and confirm formats.
+
+Later that day the user compared the check with a list of MCP advice and decided (2026-12-21) on three more checks,
+built the same day: servers on the deprecated SSE transport, a server in a project's `.mcp.json` named like one of
+the user's own (local scope wins, then project, then user), and container images without a tag. One read-only run
+found one Low finding, a user-scope server on SSE.
+- **For later, as an information line:** the organisation's MCP controls. The docs name `managed-mcp.json` (on
+  Windows in `C:\Program Files\ClaudeCode\`), the managed setting `managedMcpServers` (since 2.1.259), and
+  `allowedMcpServers` / `deniedMcpServers` with `allowManagedMcpServersOnly`. An entry matched by `serverName` only
+  is no security control, the docs say, since the name is the user's own label.
+- **Out of scope:** runs without a person. In `claude -p`, the Agent SDK and some cloud sessions, `.mcp.json`
+  servers connect without asking, even in a folder never trusted; `--bare` or `--strict-mcp-config` keep them out,
+  and `mcp_server_errors` in the stream-json `system/init` event lists only `--mcp-config` entries that failed
+  validation. Pipeline files are project code, which the skill doesn't review; the user's own scheduled `claude -p`
+  jobs could be looked at some day.
 
 ## 14. The checklist panel: open questions
 

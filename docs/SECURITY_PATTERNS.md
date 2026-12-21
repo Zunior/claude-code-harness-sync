@@ -62,14 +62,30 @@ change. How the check covers each risk:
 |----------------------------------------------------------|--------------------------------------------------------------------------------------------|
 | MCP01 Token Mismanagement & Secret Exposure              | `secret-in-config`, `mcp-plain-http`                                                       |
 | MCP02 Privilege Escalation via Scope Creep               | `mcp-all-tools` (since 2026-12-21): allow rules for every tool of a server                 |
-| MCP03 Tool Poisoning                                     | `mcp-unpinned` (tools can change after approval); Claude reads the tool descriptions of connected servers and reports instructions hidden there as High |
-| MCP04 Software Supply Chain Attacks & Dependency Tampering | `mcp-unpinned`, `third-party-plugins`                                                    |
+| MCP03 Tool Poisoning                                     | `mcp-unpinned` (tools can change after approval); `mcp-name-shadowed` (a repository's server named like one of yours, since 2026-12-21); Claude reads the tool descriptions of connected servers and reports instructions hidden there as High |
+| MCP04 Software Supply Chain Attacks & Dependency Tampering | `mcp-unpinned` (packages and, since 2026-12-21, container images), `mcp-sse-transport`, `third-party-plugins` |
 | MCP05 Command Injection & Execution                      | not checked: it happens inside the server's code                                           |
 | MCP06 Prompt Injection via Contextual Payloads           | `rule-of-two`                                                                              |
 | MCP07 Insufficient Authentication & Authorization        | not checked: server side                                                                   |
 | MCP08 Lack of Audit and Telemetry                        | not checked: server side                                                                   |
 | MCP09 Shadow MCP Servers                                 | `all-project-mcp-approved`                                                                 |
 | MCP10 Context Injection & Over-Sharing                   | not checked                                                                                |
+
+Three MCP checks were added on 2026-12-21, after comparing the check with a list of MCP advice, each checked against
+https://code.claude.com/docs/en/mcp:
+- `mcp-sse-transport`, Low: a server with `"type": "sse"`. The docs call the SSE transport deprecated and recommend
+  HTTP.
+- `mcp-name-shadowed`, Medium: a server in a project's `.mcp.json` with the name of a user-scope server and a
+  different command or address. The docs rank local scope, then project, then user, and don't merge fields, so the
+  repository's server starts in place of the user's, and the user's allow rules for the name cover it. Not reported
+  when the project's local scope has the name too, or when both entries start the same thing. Plugin servers are
+  named `plugin:<plugin>:<server>` and don't clash.
+- `mcp-unpinned` also covers `docker run` and `podman run` servers whose image has no tag, or `latest`.
+
+Not checked: the organisation's MCP controls (`managed-mcp.json`, `managedMcpServers`, `allowedMcpServers` and
+`deniedMcpServers`), noted for later as an information line, and runs without a person (`claude -p`, the Agent SDK,
+some cloud sessions), where `.mcp.json` servers connect without asking: that is pipeline code, outside the harness
+(FUTURE_SUGGESTIONS.md item 13).
 
 Two guides are used as background: the OWASP MCP Security Cheat Sheet and the MCP specification's security best
 practices. The check follows their client-side advice: pin versions, read tool descriptions before trusting a
@@ -93,6 +109,8 @@ report shows it only in each row's folded details.
 | `all-project-mcp-approved`, `hook-script-in-temp`, `plugin-remote-mcp`                                                                      | CWE-829 Inclusion of Functionality from Untrusted Control Sphere                         |
 | `mcp-unpinned`, `hook-download-run`, `text-download-run`, `plugin-download-run`                                                             | CWE-494 Download of Code Without Integrity Check                                         |
 | `mcp-plain-http`                                                                                                                            | CWE-319 Cleartext Transmission of Sensitive Information                                  |
+| `mcp-sse-transport`                                                                                                                         | CWE-1104 Use of Unmaintained Third Party Components                                      |
+| `mcp-name-shadowed`                                                                                                                         | CWE-427 Uncontrolled Search Path Element                                                 |
 | `hook-eval`                                                                                                                                 | CWE-95 Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection') |
 | `third-party-plugins`                                                                                                                       | CWE-1357 Reliance on Insufficiently Trustworthy Component                                |
 | `plugin-hook-sends`, `plugin-sends-out`                                                                                                     | CWE-201 Insertion of Sensitive Information Into Sent Data                                |
