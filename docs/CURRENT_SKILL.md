@@ -76,6 +76,8 @@ writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 | `library/`                                         | practices, `bundles/`, `skill-cards/`, generated `INDEX.md`    | yes           |
 | `.claude-plugin/plugin.json`, `README.md`          | plugin manifest and overview                                   | yes           |
 | `.claude-plugin/marketplace.json`                  | a catalog of this one plugin, to install it from the repository | yes          |
+| `CHANGELOG.md`                                     | what changed in each release                                   | yes           |
+| `docs/screenshot.png`                              | the README's picture: a sample report with made-up projects    | yes           |
 | `.claude/CLAUDE.md`                                | instructions for working on this repository                    | yes (not loaded by the plugin) |
 | `~/.claude/harness-sync/config.json`               | extra projects, folders to scan, excludes, library location, private terms and hosts, the team marketplaces (`team_marketplaces`) | no |
 | `~/.claude/harness-sync/state.json`                | last run, changelog version, the project pick, file fingerprint snapshot (no content) | no |

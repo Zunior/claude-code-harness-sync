@@ -1,0 +1,64 @@
+# Changelog
+
+What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
+an installed plugin updates when it changes.
+
+## Unreleased
+
+- **Security check:** 22 more secret formats (65 in all). New checks for MCP servers: an allow rule for every tool
+  of a server (OWASP MCP02), the deprecated SSE transport, a project server named like one of yours but started
+  differently, and container images without a pinned version. Installed plugins are checked too, each version
+  once, except those from Anthropic's catalog and your team's.
+- **Advanced suggestions:** `/harness:harness-sync-advanced` runs the same review and adds a second part to the
+  report: techniques for people who use Claude Code a lot, and a map of your instructions and the checks behind
+  them.
+- **Install from this repository:** a plugin catalog in `.claude-plugin/marketplace.json`, the MIT license, and a
+  README for everyone.
+- The skills use `python3` where `python` isn't found (many macOS and Linux machines).
+- The library check no longer takes a generic account name (such as `root` or `user`) for the user's own name.
+- Tests for every script.
+
+## 0.4.1 — 2026-12-14
+
+- Every report carries a notice on where secrets belong, before the security findings.
+- Where the checklist panel can't show, the skills ask for the projects with one numbered list in the chat.
+
+## 0.4.0 — 2026-12-14
+
+- **Answer in the report:** each proposed change has a tick box and a note box, and Send at the end saves your
+  answers in the report page; you type "sent" and Claude reads them.
+- The checklist panel's buttons sit right under the list.
+- **Library:** checked again against Claude Code 2.1.346, with eight practices changed and two added; skill cards
+  for the plugins in the team's catalogs, also for plugins only the dev catalog lists.
+
+## 0.3.1 — 2026-12-12
+
+- **Library:** three practices: keep Claude from reading secret files, keep CLAUDE.md a short map, and turn a
+  correction Claude keeps needing into a check.
+- The security check suggests `Read(**/.env)` deny rules, which also cover `.env` files in subfolders.
+
+## 0.3.0 — 2026-12-12
+
+- **Guardrail check:** the security check names each place where nothing stops Claude from printing secrets,
+  reading secret files or running commands that can't be undone, and each guard hook that may not run.
+
+## 0.2.0 — 2026-12-11
+
+- **Asks first:** harness-sync asks which projects it may read, with a checklist panel or a list in the chat.
+- **Shared skills:** skill cards in the library point to whole skills, and harness-sync tells you when one does a
+  job better than your own skill.
+- The library refresh asks which projects may give practices to the shared library, and which plugin catalogs are
+  your team's.
+- The security check reports the exact line of each finding in a JSON file.
+- **Library:** eight practices added (among them: scope changes to the request, name your assumptions, a Code Mode
+  opt-in for the terminal) and eight updated.
+
+## 0.1.0 — 2026-11-26
+
+- harness-sync and harness-library-refresh, with a library of 21 practices and 2 bundles.
+- **Library sync:** every run brings the shared library into your local copy and keeps your own edits.
+- **Security check:** secrets written into harness files (43 formats; a value is never printed), risky permission
+  rules and modes, MCP servers, hooks and instructions, and the Rule of Two per project, with OWASP and CWE names.
+- **A plain-language report:** a summary, security first, plain rows with their details folded, and a glossary.
+- Renamed from `harness-sync` to `harness`: the commands are `/harness:harness-sync` and
+  `/harness:harness-library-refresh`.

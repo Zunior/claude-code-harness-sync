@@ -17,6 +17,8 @@ remote is `plugin.harness-sync` in the `<project>` Azure DevOps project, and the
 - Every user's `library.py sync` reads the shared library from `library/` on `main`
   (`skills/harness-sync/library-source.json`): a library change reaches users once it is on `main`.
 - Never raise `version` in `.claude-plugin/plugin.json`: the user releases.
+- Each change a user would notice gets a line under `Unreleased` in `CHANGELOG.md`; a release moves those lines
+  under its version and date.
 - The public GitHub copy is built from `origin`'s `main` and `develop` by `.public/publish.py`, a local script
   outside git that leaves out what its rules name (`.public/PUBLISHING.md`). This repository has no GitHub remote,
   and a local pre-push hook refuses pushes to GitHub. Publish only when the user asks.

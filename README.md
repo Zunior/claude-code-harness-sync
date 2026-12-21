@@ -5,6 +5,8 @@ config, and the CLAUDE.md, rules, skills, agents, hooks, settings and memory of 
 them against the current official Claude Code docs and a shared library of practices, publishes a proposal
 report, and changes nothing until you have checked the report and confirmed.
 
+![A sample report with made-up projects: a summary of the proposed changes, what needs your own hands, and a High security finding with its tick box and note](docs/screenshot.png)
+
 A community plugin for Claude Code, not made or endorsed by Anthropic.
 
 Status: in testing, used by one team first.
@@ -49,12 +51,8 @@ library).
 
 Then run `/harness:harness-sync`. It first asks which projects it may scan.
 
-The library sync reads the team's repository first. Without access to it, the plugin uses the library it ships with
-and says so. To follow this repository's library instead, add this to `~/.claude/harness-sync/config.json`:
-
-```json
-{"library_source": {"url": "https://github.com/Zunior/claude-code-harness-sync.git", "branch": "main", "path": "library"}}
-```
+Every run syncs the practice library from this repository's `main` with git, keeping files you changed
+yourself; without git access it uses the library the plugin ships with.
 
 ## Skills
 
@@ -73,14 +71,16 @@ and says so. To follow this repository's library instead, add this to `~/.claude
 | `hooks/`, `types/`       | the checklist panel the skills ask with, and its state contract            |
 | `tests/`                 | the panel's tests (`claude plugin test .`) and, in `tests/python/`, the scripts' tests (`python -m unittest discover -s tests/python`) |
 | `library/`               | the shareable practice library: one file per practice, `bundles/`, generated `INDEX.md` |
-| `docs/`                  | how the skills work today, the security check's patterns and sources, and ideas and open decisions for later |
+| `docs/`                  | how the skills work today, the security check's patterns and sources, and ideas and open decisions for later; `screenshot.png`, the picture above (a sample report) |
+| `CHANGELOG.md`, `LICENSE` | what changed in each release; the MIT license                             |
 | `.claude/`               | for working on this repository, not part of the plugin: `CLAUDE.md` (instructions), `settings.json` (a Stop hook that runs `hooks/repo_check.py`, the check of those instructions, and a prompt before the version changes) |
 
 Personal data never goes into this repository: each user's config, state, decisions, log, reports and library
 copy stay in `~/.claude/harness-sync/`.
 
-See [docs/CURRENT_SKILL.md](docs/CURRENT_SKILL.md) for how a run works and
-[docs/FUTURE_SUGGESTIONS.md](docs/FUTURE_SUGGESTIONS.md) for what comes next.
+See [docs/CURRENT_SKILL.md](docs/CURRENT_SKILL.md) for how a run works,
+[docs/FUTURE_SUGGESTIONS.md](docs/FUTURE_SUGGESTIONS.md) for what comes next and [CHANGELOG.md](CHANGELOG.md) for what
+changed in each release.
 
 ## License
 
