@@ -3,6 +3,11 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
+## Unreleased
+
+- When the checklist panel can't be shown, the panel itself now points Claude to the numbered list in the chat,
+  as the skills do, instead of the question dialog.
+
 ## 0.5.1 — 2026-12-21
 
 - `/harness:harness-library-refresh` is marked experimental: its steps and results may still change.

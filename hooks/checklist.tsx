@@ -19,7 +19,7 @@ const DESCRIPTION =
   'Done and Cancel. Items marked picked start ticked. Answers with JSON text: {"status":"done","picked":[ids]} ' +
   'with the ids ticked in list order, {"status":"closed"} when the person closed the panel without Done, or ' +
   '{"status":"unavailable","reason":...} when no panel can be shown here (a run without a screen, a narrow ' +
-  'terminal): then ask in the question dialog instead.'
+  'terminal): then ask with one numbered list in the chat instead.'
 
 const INPUT_SCHEMA = {
   type: 'object',
@@ -147,7 +147,7 @@ export const register: Register = on => {
 
     return reply({ status: 'done', picked: inOrder(list, value.picked.map(String)) })
   }).catch(($, e, next) =>
-    // A failed checklist must not leave the skill stuck: it asks in the question dialog instead.
+    // A failed checklist must not leave the skill stuck: it asks with a list in the chat instead.
     reply({
       status: 'unavailable',
       reason: `the checklist panel failed (${next.error.kind}${next.error.message ? `: ${next.error.message}` : ''})`,

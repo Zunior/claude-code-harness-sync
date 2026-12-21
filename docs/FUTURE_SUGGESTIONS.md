@@ -18,7 +18,7 @@ decided.
 | 11 | Library flow, branch rules and releases                     | decided 2026-11-25; download built 2026-11-26  |
 | 12 | Security check of skills inside installed plugins           | built 2026-12-18                               |
 | 13 | More secret formats and MCP checks                          | built 2026-12-21; the rest only on need        |
-| 14 | The checklist panel: open questions                         | idea                                           |
+| 14 | The checklist panel: open questions                         | decided 2026-12-21; "never share" an idea      |
 | 15 | A docs-only refresh                                         | idea                                           |
 | 16 | Skill cards from marketplaces: open points                  | idea                                           |
 | 18 | Guardrail coverage: next steps                              | idea; secret-file practice drafted (item 19)   |
@@ -273,15 +273,17 @@ Raised on 2026-12-09, when the project pick and its panel were built (see "The p
 
 - **The maintainer machine** (settled 2026-12-14). The junctions are gone: `CLAUDE_CODE_PLUGIN_DIRS` in
   `~/.claude/settings.json` loads the repository folder as the plugin, skills and panel together.
-- **Narrow terminals.** A panel that opens without being asked is placed only in a terminal of about 144 columns
-  or more. A row above the prompt ("Pick projects: open") that the person presses would open it at any width.
-  Open: whether that is worth a second piece of UI, since the list in the chat already works.
-- **Remembering the library answer.** The refresh's question starts with nothing ticked each time. It could start
-  with the sources allowed last time ticked, as harness-sync's pick does. Open: whether a standing yes to share is
-  wanted, or a new yes each time is safer.
-- **Declined practices.** A source the user doesn't allow in the refresh has its notes removed; a later
-  harness-sync run notes them again only when their files change. Open: whether "never share this project" should
-  be a saved setting instead.
+- **Narrow terminals** (decided 2026-12-21: not built). A panel that opens without being asked is placed only in
+  a terminal of about 144 columns or more. A row above the prompt ("Pick projects: open") that the person presses
+  would open it at any width. Not worth a second piece of UI: the list in the chat already works.
+- **Remembering the library answer** (decided 2026-12-21: a new yes each time). The refresh's question keeps
+  starting with nothing ticked, rather than with the sources allowed last time, as harness-sync's pick does. A
+  shared practice reaches the library on `main`, and from there the public copy of the repository: each share
+  gets a fresh look.
+- **Declined practices** (idea, kept 2026-12-21). A source the user doesn't allow in the refresh has its notes
+  removed; a later harness-sync run notes them again only when their files change. Open: whether "never share this
+  project" should be a saved setting instead. Revisit when the refresh is no longer experimental, or when the same
+  project is left unticked run after run.
 
 ## 15. A docs-only refresh
 

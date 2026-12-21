@@ -220,7 +220,8 @@ run shows last time's pick already ticked, and the refresh offers only projects 
   before last time's pick and `[ ]` before the others, answered with "ok", "+2 -3", "all", "none" or "1, 4". Until
   2026-12-14 this was the question dialog, split into "tick to drop" and "tick to add" sections because it can't
   pre-tick and holds 4 options per question; the user asked for one list with ticks instead. The refresh and
-  `/company-plugins` ask the same way.
+  `/company-plugins` ask the same way, and the panel's own tool description says so (until 2026-12-21 it still
+  named the question dialog).
 - **Terminal and VS Code.** The panel is drawn by both. In the terminal CLI a pane that opens by itself is placed
   only when the window is wide enough (about 144 columns, less once the person has opened that pane before); a
   narrower window gets `unavailable`, so the skill falls back to the list in the chat. The panel needs a Claude
