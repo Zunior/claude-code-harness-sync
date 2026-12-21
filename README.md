@@ -60,7 +60,7 @@ yourself; without git access it uses the library the plugin ships with.
 |------------------------------------------|-----------------------------------------------------------------------------|
 | `/harness:harness-sync`                  | asks which projects to scan; review with a security check, a plain-language report, confirmation, apply, record; proposes a shared skill where one does a job better than yours; notes good practices for the library |
 | `/harness:harness-sync-advanced`         | the same run with its advanced suggestions too: part 2 of the report proposes techniques for people who use Claude Code a lot (a plain `/harness:harness-sync` only counts them) and maps, per place, your instructions and the checks behind them; Claude never starts it on its own |
-| `/harness:harness-library-refresh`       | asks which of those projects may give their practices to the library and writes them; keeps a card for each useful skill in the marketplaces you tick as your team's, so colleagues with a similar skill hear about it; re-verifies the library against new Claude Code releases; writes only the library. Run `/harness:harness-sync` first |
+| `/harness:harness-library-refresh`       | **experimental:** asks which of those projects may give their practices to the library and writes them; keeps a card for each useful skill in the marketplaces you tick as your team's, so colleagues with a similar skill hear about it; re-verifies the library against new Claude Code releases; writes only the library. Run `/harness:harness-sync` first |
 
 ## Layout
 

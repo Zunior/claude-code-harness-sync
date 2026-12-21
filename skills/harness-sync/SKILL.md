@@ -515,11 +515,11 @@ Every row must make sense without its technical details, which stay one click aw
    "instruction" (text Claude reads before it acts: CLAUDE.md, rules files) and "check" (something that looks at
    what Claude does and blocks it or tells Claude what is wrong: a hook, a permission rule, a reviewer subagent).
 9. **At the end:** the practices noted for the library in step 6 (plain titles) with one line: "They go into the
-   shared library only after you run /harness-library-refresh and allow their project there"; candidates decided
-   Skip and why; shared skills that fit but need a marketplace this machine hasn't added; how many projects this
-   run covered (step 0); the docs version checked; the library sync line from step 4; the installed plugins the
-   security check looked at, left as unchanged since an earlier run, or skipped (one line, with the count of
-   their smaller findings in a basic run); and the security check's sources.
+   shared library only after you run /harness-library-refresh (experimental) and allow their project there";
+   candidates decided Skip and why; shared skills that fit but need a marketplace this machine hasn't added; how many
+   projects this run covered (step 0); the docs version checked; the library sync line from step 4; the installed
+   plugins the security check looked at, left as unchanged since an earlier run, or skipped (one line, with the count
+   of their smaller findings in a basic run); and the security check's sources.
 10. **Answers** close the report, after everything else: each row, security rows included, carries a tick box
     "Apply this change" (a shared-skill row: its three ways) and a note box "Anything specific for this one?", and
     the page ends with a note box for anything else, Tick all, Untick all and **Send my answers to Claude**.
@@ -740,7 +740,7 @@ the chat.
   uncommitted harness changes (`git status --short` in each touched repo) and the docs version checked.
 - **Chat:** one or two lines only, in plain words: the link, how many changes were applied and not applied, and
   the next thing the user must do, if any. When practices were noted for the library, add: "To share the good
-  practices found, run /harness-library-refresh; it asks which projects may give them."
+  practices found, run /harness-library-refresh (experimental); it asks which projects may give them."
 - **No Artifact tool:** rewrite the Markdown file from step 7 and give its path.
 
 ## Notes

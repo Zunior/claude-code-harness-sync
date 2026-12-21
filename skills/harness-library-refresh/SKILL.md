@@ -1,6 +1,6 @@
 ---
 name: harness-library-refresh
-description: Refresh the harness-sync practice library against the newest official Claude Code docs and changelog - re-verify each practice, rewrite those whose recommended form changed, mark those a built-in feature superseded, and add practices the docs now recommend - write the good practices harness-sync noted, only from the projects the user allows, and keep a skill card for each useful skill in the team's marketplaces, so harness-sync can point people with a similar skill of their own to it. It first asks which of the projects picked in harness-sync may give practices to the shared library and which marketplaces are the team's, and tells the user to run harness-sync first when it never has. Edits only the library, never a CLAUDE.md, rule, skill, hook, setting or memory. Use when the user asks to refresh, update or re-verify the harness (practice) library, to share the practices harness-sync found or the team's skills, or on /harness-library-refresh; built to also run unattended on a schedule.
+description: Experimental. Refresh the harness-sync practice library against the newest official Claude Code docs and changelog - re-verify each practice, rewrite those whose recommended form changed, mark those a built-in feature superseded, and add practices the docs now recommend - write the good practices harness-sync noted, only from the projects the user allows, and keep a skill card for each useful skill in the team's marketplaces, so harness-sync can point people with a similar skill of their own to it. It first asks which of the projects picked in harness-sync may give practices to the shared library and which marketplaces are the team's, and tells the user to run harness-sync first when it never has. Edits only the library, never a CLAUDE.md, rule, skill, hook, setting or memory. Use when the user asks to refresh, update or re-verify the harness (practice) library, to share the practices harness-sync found or the team's skills, or on /harness-library-refresh; built to also run unattended on a schedule.
 argument-hint: "[--full]"
 ---
 
@@ -10,6 +10,8 @@ Keeps the practice library used by `harness-sync` in line with the newest Claude
 that writes the practices `harness-sync` found in the user's own harnesses into it, for the projects the user
 allows, and the skill cards for the skills in the team's marketplaces. Applying the results to harnesses is
 `harness-sync`'s job: this skill only writes library entries.
+
+**Experimental:** its steps and results may still change. Say so to the user in one line when it starts.
 
 Shared files live in the `harness-sync` skill folder, `${CLAUDE_SKILL_DIR}/../harness-sync/` (normally
 `~/.claude/skills/harness-sync/`); the commands below use `python3` in place of `python` where only that is found
