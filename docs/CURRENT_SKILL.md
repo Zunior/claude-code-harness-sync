@@ -44,6 +44,11 @@ The skills and the library live in this repository, pushed on 2026-11-26 to `plu
 `develop`. Colleagues install the plugin from that catalog; their library is a local copy that each run syncs from
 `library/` on `main` (see "The library" below).
 
+The public GitHub copy (`Zunior/claude-code-harness-sync`, built from `main` and `develop` without the company's
+own parts) installs through `.claude-plugin/marketplace.json`, a catalog of this one plugin:
+`/plugin marketplace add Zunior/claude-code-harness-sync`, then `/plugin install harness@claude-code-harness-sync`.
+The skills run their scripts as `python`, or as `python3` where only that is found (many macOS and Linux machines).
+
 On the maintainer's machine, `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json` names this folder, so every
 session loads the plugin from the working copy, panel included (since 2026-12-14; before, the skills came through
 directory junctions in `~/.claude/skills` and the panel never loaded there);
@@ -70,6 +75,7 @@ writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 | `.claude/settings.json`, `.claude/hooks/repo_check.py` | this repository's own checks: a Stop hook that runs `repo_check.py` (the rules of `.claude/CLAUDE.md` a program can test), and a prompt before `.claude-plugin/plugin.json` is edited | yes (not loaded by the plugin) |
 | `library/`                                         | practices, `bundles/`, `skill-cards/`, generated `INDEX.md`    | yes           |
 | `.claude-plugin/plugin.json`, `README.md`          | plugin manifest and overview                                   | yes           |
+| `.claude-plugin/marketplace.json`                  | a catalog of this one plugin, to install it from the repository | yes          |
 | `.claude/CLAUDE.md`                                | instructions for working on this repository                    | yes (not loaded by the plugin) |
 | `~/.claude/harness-sync/config.json`               | extra projects, folders to scan, excludes, library location, private terms and hosts, the team marketplaces (`team_marketplaces`) | no |
 | `~/.claude/harness-sync/state.json`                | last run, changelog version, the project pick, file fingerprint snapshot (no content) | no |
@@ -477,8 +483,8 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 - Entries are never deleted, only superseded or retired. A change to what an entry recommends bumps `updated`,
   which makes the skill offer it again; a plain re-check bumps only `verified-*`.
 - `library.py check` enforces the format, dependency rules, bundle completeness and sharing safety: private
-  terms from `config.json`, the user's own name, absolute paths, emails, IP addresses, credentials and private
-  hosts.
+  terms from `config.json`, the user's own name (the parts of the home folder's name, except generic account names
+  such as `root` or `user`), absolute paths, emails, IP addresses, credentials and private hosts.
 - **Shared copy and sync** (built 2026-11-26). The shared library is `library/` on `main` of the plugin
   repository (`library-source.json`; `library_source` in `config.json` overrides it). Every run of either skill
   starts with `library.py sync`: a shallow git clone or update of that branch into

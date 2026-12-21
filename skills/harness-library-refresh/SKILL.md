@@ -12,7 +12,8 @@ allows, and the skill cards for the skills in the team's marketplaces. Applying 
 `harness-sync`'s job: this skill only writes library entries.
 
 Shared files live in the `harness-sync` skill folder, `${CLAUDE_SKILL_DIR}/../harness-sync/` (normally
-`~/.claude/skills/harness-sync/`):
+`~/.claude/skills/harness-sync/`); the commands below use `python3` in place of `python` where only that is found
+(many macOS and Linux machines):
 
 - `LIBRARY.md`: entry format and sharing rules. **Read it first.**
 - `library.py`: `list`, `check`, `index`, `matrix`, and `marketplaces`: the marketplaces added on this machine,

@@ -13,7 +13,8 @@ after checking it, records those decisions, and notes practices worth sharing fo
 one skill that writes the library.
 
 Files in `${CLAUDE_SKILL_DIR}` (normally `~/.claude/skills/harness-sync`); the commands below work the same in the
-Bash and PowerShell tools:
+Bash and PowerShell tools, with `python3` in place of `python` where only that is found (many macOS and Linux
+machines):
 
 - `changelog.py`: Claude Code changelog lines since the last run.
 - `inventory.py`: lists the projects to pick from (folder names only) and saves the pick; read-only inventory of

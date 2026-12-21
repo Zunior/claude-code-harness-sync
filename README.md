@@ -5,6 +5,8 @@ config, and the CLAUDE.md, rules, skills, agents, hooks, settings and memory of 
 them against the current official Claude Code docs and a shared library of practices, publishes a proposal
 report, and changes nothing until you have checked the report and confirmed.
 
+A community plugin for Claude Code, not made or endorsed by Anthropic.
+
 Status: in testing, used by one team first.
 
 ## What it does
@@ -24,19 +26,25 @@ Status: in testing, used by one team first.
 
 ## Try it
 
-You need Claude Code, git, and Python 3 on your PATH as `python` (the scripts use only the standard library).
+You need Claude Code, git, and Python 3 on your PATH as `python` or `python3` (the scripts use only the standard
+library).
 
-- **Install from this repository** (Claude Code 2.1.337 or later), at user scope:
+- **Install it** from this repository's plugin catalog, in Claude Code:
 
   ```
-  /plugin install OWNER/REPO
+  /plugin marketplace add Zunior/claude-code-harness-sync
+  /plugin install harness@claude-code-harness-sync
   ```
+
+  Updates: `claude plugin marketplace update claude-code-harness-sync`, then
+  `claude plugin update harness@claude-code-harness-sync`. A new build arrives when `version` in
+  `.claude-plugin/plugin.json` changes.
 
 - **Or load it for one session** from a clone, without installing:
 
   ```
-  git clone https://github.com/OWNER/REPO.git
-  claude --plugin-dir ./REPO
+  git clone https://github.com/Zunior/claude-code-harness-sync.git
+  claude --plugin-dir ./claude-code-harness-sync
   ```
 
 Then run `/harness:harness-sync`. It first asks which projects it may scan.
@@ -45,7 +53,7 @@ The library sync reads the team's repository first. Without access to it, the pl
 and says so. To follow this repository's library instead, add this to `~/.claude/harness-sync/config.json`:
 
 ```json
-{"library_source": {"url": "https://github.com/OWNER/REPO.git", "branch": "main", "path": "library"}}
+{"library_source": {"url": "https://github.com/Zunior/claude-code-harness-sync.git", "branch": "main", "path": "library"}}
 ```
 
 ## Skills
@@ -60,7 +68,7 @@ and says so. To follow this repository's library instead, add this to `~/.claude
 
 | Path                     | Contents                                                                   |
 |--------------------------|----------------------------------------------------------------------------|
-| `.claude-plugin/`        | plugin manifest                                                            |
+| `.claude-plugin/`        | plugin manifest (`plugin.json`) and a one-plugin catalog (`marketplace.json`) to install it from this repository |
 | `skills/`                | the three skills (one of them only starts harness-sync with `--advanced`), with their scripts (`inventory.py`, `changelog.py`, `library.py`, `security.py`, `checks.py`), `library-source.json` (where the shared library is) |
 | `hooks/`, `types/`       | the checklist panel the skills ask with, and its state contract            |
 | `tests/`                 | the panel's tests (`claude plugin test .`) and, in `tests/python/`, the scripts' tests (`python -m unittest discover -s tests/python`) |

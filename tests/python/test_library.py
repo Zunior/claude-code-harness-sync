@@ -411,6 +411,15 @@ class CheckSharingSafetyTest(LibraryCase):
         self.assertCheckFails(self.run_lib("check"),
                               f"extra-tip.md:{n}: private term 'vakkel' (client, project, person or host name)")
 
+    def test_generic_account_name_is_not_a_private_term(self):
+        """A home folder named like a container or shared account ('root', 'ec2-user') is not the user's name."""
+        for user in ("root", "ec2-user"):
+            with self.subTest(user=user):
+                self.use_user(user)
+                self.clean_library()
+                self.plant("Run it as the root user, from the repository root.")
+                self.assertCheckPasses(self.run_lib("check"))
+
     def test_private_term_elsewhere_on_a_card_is_reported(self):
         """The get line is exempt, the same term in the card's body is not."""
         self.sb.config(private_terms=["acmecorp"])

@@ -279,10 +279,18 @@ def cmd_list(lib: Path, older_than: str | None) -> int:
     return 0
 
 
+# Account names that are common words, not a person's name: containers, dev containers, CI runners and shared
+# machines use them, and counting them would flag ordinary words ("user", "root") all over the library.
+GENERIC_ACCOUNTS = {
+    "admin", "administrator", "app", "builder", "codespace", "codespaces", "default", "dev", "developer", "docker",
+    "guest", "home", "jenkins", "node", "owner", "root", "runner", "ubuntu", "user", "users", "vagrant", "vscode",
+}
+
+
 def private_terms(cfg: dict) -> list[str]:
     terms = [t for t in cfg.get("private_terms", []) if t and len(t) >= 3]
-    # The user's own name, from the home folder (e.g. "first.last" -> "first", "last").
-    terms += [t for t in re.split(r"[^A-Za-z]+", HOME.name) if len(t) >= 3]
+    # The user's own name, from the home folder (e.g. "first.last" -> "first", "last"); not a generic account name.
+    terms += [t for t in re.split(r"[^A-Za-z]+", HOME.name) if len(t) >= 3 and t.lower() not in GENERIC_ACCOUNTS]
     return sorted(set(terms), key=str.lower)
 
 
