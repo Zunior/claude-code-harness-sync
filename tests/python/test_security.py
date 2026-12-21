@@ -646,6 +646,78 @@ class Masking(support.SandboxCase):
         self.assertEqual([f["what"] for f in rep.items], [])
 
 
+# ---------- the fixed-prefix formats of 2026-12-21, and MCP02 ----------
+
+HEX = "0123456789abcdef"
+LOWER_DIGITS = string.ascii_lowercase + string.digits
+
+
+class PrefixFormats(SecurityCase):
+    def test_each_new_format_is_found_by_its_kind_and_no_value_is_printed(self):
+        fk = self.fakes
+        # (fake, the kind security.py names); prefixes are split so this file holds no token-shaped literal
+        cases = [
+            (fk.add("NuGet.org API key", "oy" + "2", rand(43, LOWER_DIGITS)), "NuGet.org API key"),
+            (fk.add("Google Chat webhook", "https://chat.googleapis.com/v1/spaces/AAAA" + "Bbb/messages?key=",
+                    rand(39) + "&to" + "ken=" + rand(43)), "Google Chat webhook address"),
+            (fk.add("Docker Hub token", "dckr" + "_pat_", rand(27)), "Docker Hub token"),
+            (fk.add("GitLab runner token", "gl" + "rt-", rand(20)), "GitLab token (trigger, runner"),
+            (fk.add("Bitbucket app password", "AT" + "BB", rand(32)), "Bitbucket app password"),
+            (fk.add("Vault token", "hv" + "s.", rand(90)), "HashiCorp Vault token"),
+            (fk.add("Terraform token", rand(14, LOWER_DIGITS) + ".atlas" + "v1.", rand(67, LOWER_DIGITS)),
+             "Terraform Cloud or HCP token"),
+            (fk.add("Postman API key", "PM" + "AK-", rand(24, HEX) + "-" + rand(34, HEX)), "Postman API key"),
+            (fk.add("Grafana service account token", "gl" + "sa_", rand(32) + "_" + rand(8, HEX)), "Grafana token"),
+            (fk.add("Grafana cloud token", "gl" + "c_", rand(80)), "Grafana token"),
+            (fk.add("Sentry token", "sntr" + "yu_", rand(64, HEX)), "Sentry token"),
+            (fk.add("Groq API key", "gs" + "k_", rand(52)), "Groq API key"),
+            (fk.add("Perplexity API key", "pp" + "lx-", rand(48)), "Perplexity API key"),
+            (fk.add("Replicate API token", "r" + "8_", rand(37)), "Replicate API token"),
+            (fk.add("Tavily API key", "tv" + "ly-dev-", rand(32)), "Tavily API key"),
+            (fk.add("LangSmith API key", "lsv" + "2_pt_", rand(32, HEX) + "_" + rand(10, HEX)), "LangSmith API key"),
+            (fk.add("DigitalOcean token", "do" + "p_v1_", rand(64, HEX)), "DigitalOcean token"),
+            (fk.add("Discord webhook", "https://discord.com/api/web" + "hooks/123456789012345678/", rand(68)),
+             "Discord webhook address"),
+            (fk.add("Linear API key", "lin" + "_api_", rand(40)), "Linear API key"),
+            (fk.add("Notion token", "nt" + "n_", rand(46)), "Notion integration token"),
+            (fk.add("Notion token, older form", "sec" + "ret_", rand(43)), "Notion integration token"),
+            (fk.add("Figma token", "fi" + "gd_", rand(40)), "Figma token"),
+            (fk.add("Databricks token", "da" + "pi", rand(32, HEX)), "Databricks token"),
+            (fk.add("Twilio API key", "S" + "K", rand(32, HEX)), "Twilio API key"),
+        ]
+        rules = self.sb.write(self.sb.claude / "rules" / "services.md",
+                              "# Services\n\n" + "".join(f"{f.value}\n" for f, _ in cases))
+        _, findings = self.scan()
+        found = {f["line"]: f["what"] for f in findings
+                 if f["check"] == "secret-in-file" and (f["file"] or "").endswith("/rules/services.md")}
+        for n, (fake, kind) in enumerate(cases, 3):
+            self.assertIn(n, found, f"{fake.label}: not found (line {n} of {rules.name})")
+            self.assertIn(kind, found[n], f"{fake.label}: named as something else")
+
+    def test_hex_and_words_that_only_look_like_a_prefix_stay_quiet(self):
+        self.sb.write(self.sb.claude / "rules" / "quiet.md", "\n".join([
+            "# Quiet",
+            "TASK" + rand(32, HEX).upper(),      # SK inside a word
+            "secret_" + "name_of_a_setting",     # secret_ with underscores, not 43 letters and digits
+            "dapi" + "-docs",                    # dapi without 32 hex characters
+            "r8_" + "short",
+        ]) + "\n")
+        _, findings = self.scan()
+        self.assertEqual([f for f in findings if (f["file"] or "").endswith("/rules/quiet.md")], [],
+                         self.describe(findings))
+
+    def test_an_allow_rule_for_every_tool_of_an_mcp_server(self):
+        self.sb.write_json(self.sb.claude / "settings.json", {"permissions": {"allow": [
+            "mcp__jira", "mcp__context7__*", "mcp__context7__resolve", "mcp__*"]}})
+        _, findings = self.scan()
+        got = sorted((f["severity"], f["what"]) for f in self.only(findings, "mcp-all-tools", "user"))
+        self.assertEqual(got, [("low", "allow rule mcp__context7__* (every tool of 'context7')"),
+                               ("medium", "allow rule mcp__* (every tool of every MCP server)"),
+                               ("medium", "allow rule mcp__jira (every tool of 'jira')")])
+        self.assertTrue(all("MCP02" in f["risks"] and f["cwe"].startswith("CWE-269")
+                            for f in self.only(findings, "mcp-all-tools", "user")))
+
+
 # ---------- installed plugins ----------
 
 HOST = "acme-tools.example.com"

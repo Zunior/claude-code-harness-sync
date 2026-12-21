@@ -17,7 +17,7 @@ decided.
 | 10 | Confirm before adjusting, then update the plugin repo       | confirm built; push from refresh in item 11    |
 | 11 | Library flow, branch rules and releases                     | decided 2026-11-25; download built 2026-11-26  |
 | 12 | Security check of skills inside installed plugins           | built 2026-12-18                               |
-| 13 | More secret formats and MCP checks                          | idea: list of 40 in SECURITY_PATTERNS.md       |
+| 13 | More secret formats and MCP checks                          | decided 2026-12-21; steps 1 and 2 built        |
 | 14 | The checklist panel: open questions                         | idea                                           |
 | 15 | A docs-only refresh                                         | idea                                           |
 | 16 | Skill cards from marketplaces: open points                  | idea                                           |
@@ -229,17 +229,27 @@ On this machine on 2026-12-18 that leaves one of the five installed plugins to c
 
 ## 13. More secret formats and MCP checks
 
-Raised on 2026-11-26. [SECURITY_PATTERNS.md](SECURITY_PATTERNS.md) lists 40 secret formats and checks to add
-to `security.py`, for example SQL
-scripts that set passwords, Azure Pipelines variables and Kubernetes Secret manifests. Done the same day:
+Raised on 2026-11-26. [SECURITY_PATTERNS.md](SECURITY_PATTERNS.md) lists the secret formats and checks to add to
+`security.py`, for example SQL scripts
+that set passwords, Azure Pipelines variables and Kubernetes Secret manifests. Done the same day:
 - the five gaps found while writing it (names like `DB_PASSWORD=` in plain text files, connection URLs with an
   empty user name, PGP key blocks, Slack app tokens, passwords in SQL Server connection strings);
 - 18 more formats: Google Cloud keys and tokens, Maven, WildFly, NuGet, npm, Docker, JFrog,
   Oracle, JDBC, Authorization headers;
-- credential files found by name. It also lists the OWASP MCP Top 10 risks the
-check doesn't cover yet; MCP02
-(allow rules for every tool of a server) is the one a configuration file can show. Open: which to add first,
-and whether to take a whole rule set from an open-source scanner instead of adding formats one by one.
+- credential files found by name.
+
+Decided (the user, 2026-12-21), in this order:
+1. **The MCP02 check**, the one OWASP MCP Top 10 risk a configuration file can show: an allow rule for every
+   tool of an MCP server (`mcp__server`, `mcp__server__*`) or of every server (`mcp__*`). Medium for every
+   server or a server whose name says it changes things, otherwise Low.
+2. **The 22 formats with a fixed prefix** from the list, since false alarms are rare for them.
+3. **Context and confirm formats** only when a run shows a need for one.
+4. **No whole rule set from an open-source scanner** for now: the formats are added one by one, each with a
+   test and a false-alarm run.
+
+Steps 1 and 2 were built on 2026-12-21 (tests in `tests/python/test_security.py`); a read-only run on the
+maintainer's machine gave no false alarms from the new formats and three Low MCP02 findings. The list to add now
+holds 18 context and confirm formats.
 
 ## 14. The checklist panel: open questions
 

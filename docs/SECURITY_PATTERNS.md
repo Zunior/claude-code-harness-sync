@@ -1,7 +1,7 @@
 # Security check: patterns and sources
 
-As of 2026-12-18. This page covers the sources `skills/harness-sync/security.py` follows beyond OWASP's LLM and
-Agentic lists, the secret formats it recognises today, 40 formats and checks to add later, the guardrail coverage
+As of 2026-12-21. This page covers the sources `skills/harness-sync/security.py` follows beyond OWASP's LLM and
+Agentic lists, the secret formats it recognises today, 18 formats and checks to add later, the guardrail coverage
 check, and the check of installed plugins. How a run uses the check is in
 [CURRENT_SKILL.md](CURRENT_SKILL.md#security-check).
 
@@ -61,7 +61,7 @@ change. How the check covers each risk:
 | Risk                                                     | Covered by                                                                                 |
 |----------------------------------------------------------|--------------------------------------------------------------------------------------------|
 | MCP01 Token Mismanagement & Secret Exposure              | `secret-in-config`, `mcp-plain-http`                                                       |
-| MCP02 Privilege Escalation via Scope Creep               | not checked; idea: flag allow rules for every tool of a server (`mcp__server__*`)          |
+| MCP02 Privilege Escalation via Scope Creep               | `mcp-all-tools` (since 2026-12-21): allow rules for every tool of a server                 |
 | MCP03 Tool Poisoning                                     | `mcp-unpinned` (tools can change after approval); Claude reads the tool descriptions of connected servers and reports instructions hidden there as High |
 | MCP04 Software Supply Chain Attacks & Dependency Tampering | `mcp-unpinned`, `third-party-plugins`                                                    |
 | MCP05 Command Injection & Execution                      | not checked: it happens inside the server's code                                           |
@@ -88,6 +88,7 @@ report shows it only in each row's folded details.
 | `bypass-mode`, `agent-bypass`, `text-skip-permissions`                                                                                      | CWE-250 Execution with Unnecessary Privileges                                            |
 | `skip-bypass-prompt`                                                                                                                        | CWE-356 Missing User Interaction for Potentially Unsafe Action                           |
 | `any-shell-command`, `interpreter-allowed`, `network-command-allowed`, `destructive-command-allowed`, `write-anywhere`, `wide-folder-access`, `skill-any-shell` | CWE-732 Incorrect Permission Assignment for Critical Resource         |
+| `mcp-all-tools`                                                                                                                             | CWE-269 Improper Privilege Management                                                    |
 | `fetch-any-site`, `hook-outside-text`, `outside-instructions`                                                                               | CWE-1427 Improper Neutralization of Input Used for LLM Prompting                         |
 | `all-project-mcp-approved`, `hook-script-in-temp`, `plugin-remote-mcp`                                                                      | CWE-829 Inclusion of Functionality from Untrusted Control Sphere                         |
 | `mcp-unpinned`, `hook-download-run`, `text-download-run`, `plugin-download-run`                                                             | CWE-494 Download of Code Without Integrity Check                                         |
@@ -148,7 +149,7 @@ day's fix.
 - Slack app-level and configuration tokens (`xapp-`, `xoxe.xoxp-`);
 - passwords in SQL Server, ADO.NET and ODBC connection strings, now reported as a sure secret.
 
-### Known formats today (43)
+### Known formats today (65)
 
 | Kind                                  | Recognised by                                                                                     | Added          |
 |---------------------------------------|---------------------------------------------------------------------------------------------------|----------------|
@@ -195,12 +196,34 @@ day's fix.
 | Azure DevOps token in a git address   | `https://<40 to 90 characters>@dev.azure.com/...` or `@<org>.visualstudio.com` (an organisation name as the user stays quiet) | 2026-11-26, survey |
 | Basic login in an Authorization header | `Authorization: Basic <base64 user:password>`                                                    | 2026-11-26, survey |
 | Token in an Authorization header      | `Authorization: Bearer <token>` with a literal token (not `$TOKEN`)                               | 2026-11-26, survey |
+| NuGet.org API key                     | `oy2` + 43 lowercase letters and digits                                                           | 2026-12-21     |
+| Google Chat webhook address           | `chat.googleapis.com/v1/spaces/<id>/messages?...token=...`                                        | 2026-12-21     |
+| Docker Hub token                      | `dckr_pat_`                                                                                       | 2026-12-21     |
+| GitLab token other than personal      | `glptt-` (pipeline trigger), `glrt-` (runner), `gldt-` (deploy), `glcbt-` (CI job)                | 2026-12-21     |
+| Bitbucket app password                | `ATBB` + 28 or more characters                                                                    | 2026-12-21     |
+| HashiCorp Vault token                 | `hvs.`, `hvb.`                                                                                    | 2026-12-21     |
+| Terraform Cloud or HCP token          | `<14 characters>.atlasv1.<60 or more characters>`                                                 | 2026-12-21     |
+| Postman API key                       | `PMAK-<id>-<key>`                                                                                 | 2026-12-21     |
+| Grafana token                         | `glsa_` (service account), `glc_` (cloud)                                                         | 2026-12-21     |
+| Sentry token                          | `sntrys_`, `sntryu_`                                                                              | 2026-12-21     |
+| Groq API key                          | `gsk_`                                                                                            | 2026-12-21     |
+| Perplexity API key                    | `pplx-`                                                                                           | 2026-12-21     |
+| Replicate API token                   | `r8_`                                                                                             | 2026-12-21     |
+| Tavily API key                        | `tvly-`                                                                                           | 2026-12-21     |
+| LangSmith API key                     | `lsv2_pt_`, `lsv2_sk_`                                                                            | 2026-12-21     |
+| DigitalOcean token                    | `dop_v1_`, `doo_v1_`, `dor_v1_` + 64 hex characters                                               | 2026-12-21     |
+| Discord webhook address               | `discord.com/api/webhooks/<id>/<token>`                                                           | 2026-12-21     |
+| Linear API key                        | `lin_api_`                                                                                        | 2026-12-21     |
+| Notion integration token              | `ntn_`; older tokens `secret_` + 43 letters and digits                                            | 2026-12-21     |
+| Figma token                           | `figd_`                                                                                           | 2026-12-21     |
+| Databricks token                      | `dapi` + 32 hex characters                                                                        | 2026-12-21     |
+| Twilio API key                        | `SK` + 32 hex characters                                                                          | 2026-12-21     |
 
 The newer Azure DevOps token pattern was written from memory of Microsoft's announcement. On 2026-11-26 it matched
 a real token in a local MCP config (84 characters, `AZDO` at characters 77-80), so the format is confirmed; the
 value was never shown.
 
-### 40 to add later
+### 18 to add later
 
 The **Kind** column says how sure a match is:
 
@@ -213,80 +236,38 @@ The **Kind** column says how sure a match is:
 
 | #  | What                                         | How it is recognised                                                                          | Why it matters here                                   | Kind              |
 |----|----------------------------------------------|-----------------------------------------------------------------------------------------------|-------------------------------------------------------|-------------------|
-| 1  | NuGet.org API keys                           | `oy2` + 43 lowercase letters and digits                                                       | publishing .NET packages         | Prefix            |
-| 2  | Azure Functions keys                         | newer keys carry the `AzFu` signature                                                         | function URLs with `code=` are often pasted in notes  | Confirm           |
-| 3  | Azure Container Registry passwords           | newer passwords carry the `+ACR` signature                                                    | registry logins in pipelines                          | Confirm           |
-| 4  | Azure Cosmos DB keys outside a connection string | newer keys carry the `ACDb` signature                                                     | today only `AccountKey=` inside a connection string is found | Confirm    |
-| 5  | Azure AI services and Azure OpenAI keys      | 32 hex characters next to `api-key`, `AZURE_OPENAI_API_KEY` or `Ocp-Apim-Subscription-Key`; newer keys are longer and carry a signature | AI agents and MCP servers carry them | Context, Confirm |
+| 1  | Azure Functions keys                         | newer keys carry the `AzFu` signature                                                         | function URLs with `code=` are often pasted in notes  | Confirm           |
+| 2  | Azure Container Registry passwords           | newer passwords carry the `+ACR` signature                                                    | registry logins in pipelines                          | Confirm           |
+| 3  | Azure Cosmos DB keys outside a connection string | newer keys carry the `ACDb` signature                                                     | today only `AccountKey=` inside a connection string is found | Confirm    |
+| 4  | Azure AI services and Azure OpenAI keys      | 32 hex characters next to `api-key`, `AZURE_OPENAI_API_KEY` or `Ocp-Apim-Subscription-Key`; newer keys are longer and carry a signature | AI agents and MCP servers carry them | Context, Confirm |
 
 **B. Google** (the team works in Google Workspace and uses `gcloud`)
 
 | #  | What                                  | How it is recognised                                                                        | Why it matters here                                       | Kind    |
 |----|---------------------------------------|---------------------------------------------------------------------------------------------|-----------------------------------------------------------|---------|
-| 6  | Google Chat webhook addresses         | `chat.googleapis.com/v1/spaces/<id>/messages?key=...&token=...`                             | scripts post to Chat spaces                               | Prefix  |
-| 7  | Google app passwords                  | 16 letters, often in four groups of four, next to SMTP settings or `app_password`           | mail-sending scripts                   | Context |
+| 5  | Google app passwords                  | 16 letters, often in four groups of four, next to SMTP settings or `app_password`           | mail-sending scripts                   | Context |
 
-**C. Developer tools and build**
-
-| #  | What                                 | How it is recognised                                                                | Why it matters here                         | Kind    |
-|----|--------------------------------------|-------------------------------------------------------------------------------------|---------------------------------------------|---------|
-| 8  | Docker Hub tokens                    | `dckr_pat_`                                                                         | image builds                                | Prefix  |
-| 9  | GitLab tokens other than personal    | `glptt-` (pipeline trigger), `glrt-` (runner), `gldt-` (deploy), `glcbt-` (CI job)  | CI scripts                                  | Prefix  |
-| 10 | Bitbucket app passwords              | `ATBB`                                                                              | Atlassian users                             | Prefix  |
-| 11 | HashiCorp Vault tokens               | `hvs.`, `hvb.`                                                                      | a Vault token opens every secret it may read | Prefix |
-| 12 | Terraform Cloud and HCP tokens       | `<14 characters>.atlasv1.<60 or more characters>`                                   | infrastructure as code                      | Prefix  |
-| 13 | Postman API keys                     | `PMAK-`                                                                             | Postman collections and its MCP server      | Prefix  |
-| 14 | Grafana tokens                       | `glsa_` (service account), `glc_` (cloud)                                           | dashboards and alerting                     | Prefix  |
-| 15 | Sentry tokens                        | `sntrys_`, `sntryu_`                                                                | error tracking                              | Prefix  |
-
-**D. AI services** (agent tools and MCP servers often carry these)
-
-| #  | What                          | How it is recognised      | Why it matters here                  | Kind   |
-|----|-------------------------------|---------------------------|--------------------------------------|--------|
-| 16 | Groq                          | `gsk_`                    | model APIs used by agents            | Prefix |
-| 17 | Perplexity                    | `pplx-`                   | search and answer APIs               | Prefix |
-| 18 | Replicate                     | `r8_`                     | model hosting                        | Prefix |
-| 19 | Tavily                        | `tvly-`                   | web search for agents and MCP servers | Prefix |
-| 20 | LangSmith / LangChain         | `lsv2_pt_`, `lsv2_sk_`    | agent tracing                        | Prefix |
-
-**E. Cloud and messaging**
-
-| #  | What                          | How it is recognised                                                                | Why it matters here                                  | Kind    |
-|----|-------------------------------|-------------------------------------------------------------------------------------|------------------------------------------------------|---------|
-| 21 | DigitalOcean tokens           | `dop_v1_`, `doo_v1_`, `dor_v1_`                                                     | cloud accounts                                       | Prefix  |
-| 22 | Discord webhook addresses     | `discord.com/api/webhooks/<id>/<token>`                                             | notification scripts                                 | Prefix  |
-
-**F. More services with a fixed prefix**
-
-| #  | What                          | How it is recognised                                           | Why it matters here                         | Kind   |
-|----|-------------------------------|----------------------------------------------------------------|---------------------------------------------|--------|
-| 23 | Linear API keys               | `lin_api_`                                                     | issue tracking and its MCP server           | Prefix |
-| 24 | Notion integration tokens     | `ntn_`; older tokens `secret_` + 43 characters                 | wikis and docs reached through MCP servers  | Prefix |
-| 25 | Figma tokens                  | `figd_`                                                        | design files and its MCP server             | Prefix |
-| 26 | Databricks tokens             | `dapi` + 32 hex characters                                     | data platforms                              | Prefix |
-| 27 | Twilio API keys               | `SK` + 32 hex characters                                       | SMS and voice notifications                 | Prefix |
-
-**G. Other credential carriers** (no pattern covers them yet)
+**C. Other credential carriers** (no pattern covers them yet)
 
 | #  | What                                         | How it is recognised                                                                                 | Why it matters here                                                   | Kind    |
 |----|----------------------------------------------|------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|---------|
-| 28 | SQL statements that set a password           | `IDENTIFIED BY <pw>` (Oracle), `WITH PASSWORD = '<pw>'` (SQL Server), `PASSWORD '<pw>'` (PostgreSQL) in `.sql` scripts | database passwords are the most common hard-coded credential | Context |
-| 29 | Azure Pipelines variables on two lines       | `- name: dbPassword` followed by `value: <literal>`; today's rule needs name and value on one line    | Azure Pipelines                                          | Context |
-| 30 | LDAP bind credentials                        | `java.naming.security.credentials=` and other keys ending in `credentials`                           | LDAP and Active Directory logins                                      | Context |
-| 31 | PowerShell plain-text secure strings         | `ConvertTo-SecureString "<literal>" -AsPlainText`                                                    | deployment scripts for Windows servers                                | Context |
-| 32 | Windows command-line logins                  | `net use ... /user:<user> <password>`, `cmdkey /pass:<password>`                                     | file shares and scheduled jobs                                        | Context |
-| 33 | curl and wget logins                         | `curl -u user:token`, `wget --password=<value>`                                                      | REST calls to Azure DevOps and Jira; SFTP or FTP          | Context |
-| 34 | Kubernetes Secret manifests                  | `kind: Secret` with literal `data:` or `stringData:` values                                          | Kubernetes, Helm                                    | Context |
-| 35 | Archive passwords in commands                | `7z ... -p<password>`, `zip -P <password>`                                                           | export and archive jobs                                               | Context |
-| 37 | More credential file names                   | Oracle wallets (`cwallet.sso`), gcloud stores (`credentials.db`, `access_tokens.db`), Terraform state (`*.tfstate`), KeePass (`*.kdbx`) | Oracle; gcloud logins                     | Context |
+| 6  | SQL statements that set a password           | `IDENTIFIED BY <pw>` (Oracle), `WITH PASSWORD = '<pw>'` (SQL Server), `PASSWORD '<pw>'` (PostgreSQL) in `.sql` scripts | database passwords are the most common hard-coded credential | Context |
+| 7  | Azure Pipelines variables on two lines       | `- name: dbPassword` followed by `value: <literal>`; today's rule needs name and value on one line    | Azure Pipelines                                          | Context |
+| 8  | LDAP bind credentials                        | `java.naming.security.credentials=` and other keys ending in `credentials`                           | LDAP and Active Directory logins                                      | Context |
+| 9  | PowerShell plain-text secure strings         | `ConvertTo-SecureString "<literal>" -AsPlainText`                                                    | deployment scripts for Windows servers                                | Context |
+| 10 | Windows command-line logins                  | `net use ... /user:<user> <password>`, `cmdkey /pass:<password>`                                     | file shares and scheduled jobs                                        | Context |
+| 11 | curl and wget logins                         | `curl -u user:token`, `wget --password=<value>`                                                      | REST calls to Azure DevOps and Jira; SFTP or FTP          | Context |
+| 12 | Kubernetes Secret manifests                  | `kind: Secret` with literal `data:` or `stringData:` values                                          | Kubernetes, Helm                                    | Context |
+| 13 | Archive passwords in commands                | `7z ... -p<password>`, `zip -P <password>`                                                           | export and archive jobs                                               | Context |
+| 15 | More credential file names                   | Oracle wallets (`cwallet.sso`), gcloud stores (`credentials.db`, `access_tokens.db`), Terraform state (`*.tfstate`), KeePass (`*.kdbx`) | Oracle; gcloud logins                     | Context |
 
-**H. Methods beyond single patterns**
+**D. Methods beyond single patterns**
 
 | #  | What                                     | How it is recognised                                                                                         | Why it matters here                                                  | Kind    |
 |----|------------------------------------------|--------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------|---------|
-| 38 | Kubeconfig credentials                   | `client-key-data:` and `token:` under `users:`                                                               | cluster access                                                       | Context |
-| 39 | Known default passwords in use           | `changeit` (Java keystores), `admin`/`admin`, an empty `sa` password, next to a password key                 | WildFly; defaults are the first thing an attacker tries | Context |
-| 40 | Randomness check                         | long random-looking strings under any name, measured by entropy, as gitleaks and TruffleHog do              | catches formats no list has; needs tuning so hashes and IDs don't raise alarms | Method |
+| 16 | Kubeconfig credentials                   | `client-key-data:` and `token:` under `users:`                                                               | cluster access                                                       | Context |
+| 17 | Known default passwords in use           | `changeit` (Java keystores), `admin`/`admin`, an empty `sa` password, next to a password key                 | WildFly; defaults are the first thing an attacker tries | Context |
+| 18 | Randomness check                         | long random-looking strings under any name, measured by entropy, as gitleaks and TruffleHog do              | catches formats no list has; needs tuning so hashes and IDs don't raise alarms | Method |
 
 ### How to add a format
 
@@ -296,7 +277,7 @@ The **Kind** column says how sure a match is:
 2. Add a fake value, built at runtime so the script holds no literal token, to the test harness. Then check two
    things: the finding appears, and the value doesn't appear anywhere in the output.
 3. Run the check read-only on your own machine and look at every new finding for false alarms.
-4. Move the row from "40 to add later" to "Known formats today", and update the list in
+4. Move the row from "18 to add later" to "Known formats today", and update the list in
    [CURRENT_SKILL.md](CURRENT_SKILL.md#security-check).
 
 ## 5. Guardrail coverage

@@ -1,9 +1,9 @@
 # Harness Sync: current skill
 
-As of 2026-12-18 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
-team's marketplaces, the `/company-plugins` skill, the guardrail coverage check, answers ticked and sent from
-the report, basic and advanced runs, the map of instructions and checks, and the security check of installed
-plugins; docs and changelog last checked up to 2.1.331).
+As of 2026-12-21 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
+team's marketplaces, the `/company-plugins` skill, the guardrail coverage check, answers ticked and sent from the
+report, basic and advanced runs, the map of instructions and checks, the security check of installed plugins, and
+22 more secret formats with the MCP02 check; docs and changelog last checked up to 2.1.331).
 
 Harness Sync is a pair of Claude Code skills, published as the `harness` plugin in the team's dev catalog
 (`team-marketplace-dev`; commands `/harness:harness-sync` and `/harness:harness-library-refresh`; named
@@ -234,7 +234,7 @@ run shows last time's pick already ticked, and the refresh offers only projects 
 Built 2026-11-26. Every run of `/harness-sync` runs `security.py --selected` over the user level, Claude Desktop
 and every picked project, whatever the mode; in suggestion mode only Critical and High findings become rows.
 
-- **What the script finds:** secrets written in harness files and configs: 43 known formats. Among them:
+- **What the script finds:** secrets written in harness files and configs: 65 known formats. Among them:
   - **Azure and Microsoft:** storage and Service Bus keys, SAS signatures, Entra client secrets, Azure DevOps
     tokens (also inside a git address), Teams webhook addresses, NuGet `ClearTextPassword`.
   - **Google Cloud:** service-account key files (also base64-encoded), OAuth access and refresh tokens.
@@ -243,8 +243,11 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
     `docker`/`az`/`helm login -p`, JFrog keys and reference tokens.
   - **Databases:** passwords in connection URLs, SQL Server, ADO.NET and ODBC connection strings, Oracle connect
     strings (`user/password@`) and JDBC `password=` parameters.
-  - **Other:** Basic and Bearer `Authorization` headers; GitHub, GitLab, Atlassian, Slack, AWS (key ID and
-    secret), Stripe, npm, PyPI, Hugging Face and SendGrid formats; private keys including PGP key blocks.
+  - **Other:** Basic and Bearer `Authorization` headers; GitHub, GitLab, Atlassian, Slack, AWS (key ID and secret),
+    Stripe, npm, PyPI, Hugging Face and SendGrid formats; private keys including PGP key blocks. Since 2026-12-21,
+    22 more with a fixed prefix: NuGet.org, Docker Hub, GitLab trigger, runner, deploy and CI job tokens, Bitbucket,
+    Vault, Terraform Cloud, Postman, Grafana, Sentry, DigitalOcean, Linear, Notion, Figma, Databricks and Twilio;
+    Groq, Perplexity, Replicate, Tavily and LangSmith keys; Google Chat and Discord webhook addresses.
 
   Beyond known formats, it also finds: values assigned to secret-like names, also when the name is part of a
   longer one such as `DB_PASSWORD` or `artifactoryPassword`; credential files found by name (keystores, `.pfx`,
@@ -260,7 +263,9 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
   outside text at session or prompt start, or run scripts from temp folders; subagents with
   `permissionMode: bypassPermissions`; skills whose `allowed-tools` allow any shell command; instructions and
   memories that tell Claude to act on outside content or start without permission prompts; marketplaces not from
-  Anthropic (one information line). An allow rule that a deny rule cancels is not counted.
+  Anthropic (one information line); since 2026-12-21, allow rules for every tool of an MCP server (`mcp__server`,
+  `mcp__server__*`) or of every server (`mcp__*`), OWASP MCP02: Medium for every server or one whose name says it
+  changes things, otherwise Low. An allow rule that a deny rule cancels is not counted.
 - **Rule of Two (combination):** per project, the script adds up what Claude may do without asking, from the user
   level and the project together: read text others write (any web page, web search, network commands, `gh`/`az`
   CLIs, hooks that fetch at session start, MCP tools that read tickets, mail, wikis or pages), reach private data
@@ -333,8 +338,8 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
     items read, Jira edited and the browser driven without asking.
   - Two false positives were dropped: secret names in a `gcloud` command and in a hook test.
   - A third, placeholders in a string with `\n` escapes, was fixed in the script during the run.
-- **Patterns and sources** in detail, the 43 secret formats recognised today,
-  40 to add later, the guardrail coverage check (section 5) and the plugin check (section 6):
+- **Patterns and sources** in detail, the 65 secret formats recognised today,
+  18 to add later, the guardrail coverage check (section 5) and the plugin check (section 6):
   [SECURITY_PATTERNS.md](SECURITY_PATTERNS.md).
 
 ## Instructions and checks
@@ -616,6 +621,11 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   (one skill, nothing found), four skipped; three skipped company plugins scanned once for calibration gave five
   Medium network-call findings, one possible secret and nothing High. Not tried yet: a full run with plugin rows
   in a report.
+- 2026-12-21: 22 more secret formats with a fixed prefix and the MCP02 check `mcp-all-tools` (FUTURE_SUGGESTIONS.md
+  item 13, steps 1 and 2), in `security.py`, sections 2 to 4 of `SECURITY_PATTERNS.md`.
+  `tests/python/test_security.py` plants one fake per format and checks that each is named and never printed, that
+  look-alikes stay quiet, and the severity per MCP rule. Run read-only on the maintainer's machine: none of the new
+  formats matched anything; the MCP02 check found three Low rules, for two read-only servers.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel, and the panel in a terminal (its round trip returned
   an answer in VS Code on 2026-12-09); a full run of either skill with the pick.

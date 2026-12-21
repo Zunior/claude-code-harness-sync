@@ -118,6 +118,13 @@ CHECKS: dict[str, tuple[str, str, str]] = {
         "LLM: Excessive Agency; Agentic: ASI02 Tool Misuse and Exploitation",
         "Claude may change files anywhere without asking you.",
         "Limit edit rules to the project's folders."),
+    "mcp-all-tools": (
+        "LLM: Excessive Agency; Agentic: ASI02 Tool Misuse and Exploitation; MCP: MCP02 Privilege Escalation via "
+        "Scope Creep",
+        "Claude may use every tool of this MCP server without asking, also tools the server adds later, such as "
+        "ones that change or delete data.",
+        "List the tools Claude may use without asking, for example `mcp__server__search`, and let the others "
+        "ask."),
     "fetch-any-site": (
         "LLM: Prompt Injection; Agentic: ASI01 Agent Goal Hijack",
         "Claude may read any web page without asking. A page can carry hidden instructions.",
@@ -293,6 +300,7 @@ CWE: dict[str, str] = {
                          "Information to an Unauthorized Actor; CWE-356 Missing User Interaction for Potentially "
                          "Unsafe Action",
     "guardrail-weak": "CWE-636 Not Failing Securely; CWE-424 Improper Protection of Alternate Path",
+    "mcp-all-tools": "CWE-269 Improper Privilege Management",
     "plugin-download-run": "CWE-494 Download of Code Without Integrity Check",
     "plugin-hook-sends": "CWE-201 Insertion of Sensitive Information Into Sent Data",
     "plugin-secrets-out": "CWE-200 Exposure of Sensitive Information to an Unauthorized Actor",
@@ -366,6 +374,31 @@ KNOWN_SECRETS = [
     ("Hugging Face token", re.compile(r"\bhf_[A-Za-z0-9]{34,}\b")),
     ("SendGrid API key", re.compile(r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b")),
     ("Google OAuth client secret", re.compile(r"\bGOCSPX-[A-Za-z0-9_-]{28}\b")),
+    # fixed-prefix formats added 2026-12-21 (the "Prefix" rows of the list to add, FUTURE_SUGGESTIONS item 13)
+    ("NuGet.org API key", re.compile(r"\boy2[a-z0-9]{43}\b")),
+    ("Google Chat webhook address", re.compile(r"https://chat\.googleapis\.com/v1/spaces/[\w-]+/messages\?"
+                                               r"[^\s'\"<>]*\btoken=[\w%=-]{20,}")),
+    ("Docker Hub token", re.compile(r"\bdckr_pat_[A-Za-z0-9_-]{20,}")),
+    ("GitLab token (trigger, runner, deploy or CI job)", re.compile(r"\b(?:glptt|glrt|gldt|glcbt)-[A-Za-z0-9_-]{20,}")),
+    ("Bitbucket app password", re.compile(r"\bATBB[A-Za-z0-9]{28,}\b")),
+    ("HashiCorp Vault token", re.compile(r"\bhv[sb]\.[A-Za-z0-9_-]{24,}")),
+    ("Terraform Cloud or HCP token", re.compile(r"(?i)\b[a-z0-9]{14}\.atlasv1\.[a-z0-9_=-]{60,}")),
+    ("Postman API key", re.compile(r"\bPMAK-[A-Za-z0-9]{20,}-[A-Za-z0-9]{30,}\b")),
+    ("Grafana token", re.compile(r"\bglsa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}\b|\bglc_[A-Za-z0-9+/]{32,}={0,2}")),
+    ("Sentry token", re.compile(r"\bsntry[su]_[A-Za-z0-9+/=_-]{30,}")),
+    ("Groq API key", re.compile(r"\bgsk_[A-Za-z0-9]{40,}\b")),
+    ("Perplexity API key", re.compile(r"\bpplx-[A-Za-z0-9]{40,}\b")),
+    ("Replicate API token", re.compile(r"\br8_[A-Za-z0-9]{30,}\b")),
+    ("Tavily API key", re.compile(r"\btvly-(?:dev-|prod-)?[A-Za-z0-9]{24,}\b")),
+    ("LangSmith API key", re.compile(r"\blsv2_(?:pt|sk)_[A-Za-z0-9_]{30,}\b")),
+    ("DigitalOcean token", re.compile(r"\bdo[por]_v1_[a-f0-9]{64}\b")),
+    ("Discord webhook address", re.compile(r"https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/"
+                                           r"[A-Za-z0-9_-]{30,}")),
+    ("Linear API key", re.compile(r"\blin_api_[A-Za-z0-9]{32,}\b")),
+    ("Notion integration token", re.compile(r"\bntn_[A-Za-z0-9]{40,}\b|\bsecret_[A-Za-z0-9]{43}\b")),
+    ("Figma token", re.compile(r"\bfigd_[A-Za-z0-9_-]{40,}")),
+    ("Databricks token", re.compile(r"\bdapi[a-f0-9]{32}(?:-\d)?\b")),
+    ("Twilio API key", re.compile(r"\bSK[0-9a-fA-F]{32}\b")),
     # RSA, EC, OPENSSH, ENCRYPTED, PGP (... PRIVATE KEY BLOCK) and plain PKCS#8 keys
     ("private key", re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")),
     ("JSON Web Token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")),
@@ -414,6 +447,8 @@ INTERPRETER = re.compile(r"(?i)^(?:bash|powershell)\(\s*(?:sudo\s+)?(python3?|py
 SUDO = re.compile(r"(?i)^bash\(\s*sudo\b")
 WRITE_ALL = {"edit", "write", "edit(*)", "write(*)", "edit(**)", "write(**)", "edit(//**)", "write(//**)",
              "edit(~/**)", "write(~/**)", "edit(/**)", "write(/**)"}
+# An allow rule for every tool of an MCP server (mcp__server, mcp__server__*) or of every server (mcp__*).
+MCP_ALL_TOOLS = re.compile(r"mcp__(?:\*|((?:(?!__)[^\s()*])+)(?:__\*)?)")
 DOWNLOAD_RUN = re.compile(r"(?i)\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b|"
                           r"\b(iwr|invoke-webrequest|irm|invoke-restmethod)\b[^\n|]*\|\s*(iex|invoke-expression)\b|"
                           r"\b(iex|invoke-expression)\s*\(\s*(new-object\s+net\.webclient|iwr|irm|invoke-webrequest)")
@@ -800,6 +835,11 @@ def check_settings(rep: Report, d: dict, path: Path, level: str, user_level: boo
             rep.add("medium", "write-anywhere", level, path, ln, shown)
         elif r == "WebFetch" or r == "WebFetch(*)":
             rep.add("low", "fetch-any-site", level, path, ln, shown)
+        elif MCP_ALL_TOOLS.fullmatch(r):
+            server = MCP_ALL_TOOLS.fullmatch(r).group(1)
+            every = server is None
+            rep.add("medium" if every or MCP_ACTS.search(server) else "low", "mcp-all-tools", level, path, ln,
+                    shown + (" (every tool of every MCP server)" if every else f" (every tool of '{server}')"))
     folders = perms.get("additionalDirectories") if isinstance(perms.get("additionalDirectories"), list) else []
     for i, folder in enumerate(folders):
         f = str(folder).replace("\\", "/").rstrip("/")
