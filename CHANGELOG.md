@@ -3,7 +3,7 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
-## Unreleased
+## 0.6.0 — 2026-12-22
 
 - The checklist panel numbers every row and has a field for typed answers, the same the list in the chat takes
   ("1 3 5", "2-4", "+2 -3", "all", "none", "ok"), in the terminal and in VS Code alike. Clicking the box beside
