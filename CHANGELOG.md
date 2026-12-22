@@ -3,7 +3,7 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
-## Unreleased
+## 0.6.1 — 2026-12-22
 
 - The checklist panel now opens in a terminal of any width when you start a skill with its command
   (`/harness:harness-sync` and the others): at once, with a line saying the list is coming, then with the list. The
