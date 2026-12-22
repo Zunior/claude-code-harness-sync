@@ -3,6 +3,17 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
+## Unreleased
+
+- The checklist panel numbers every row and has a field for typed answers, the same the list in the chat takes
+  ("1 3 5", "2-4", "+2 -3", "all", "none", "ok"), in the terminal and in VS Code alike. Clicking the box beside
+  a project in the terminal needs Claude Code's fullscreen layout (`/tui fullscreen`); on the classic layout the
+  panel says so.
+- In a terminal too narrow for the panel, a row above the prompt offers it: type 1 in the empty prompt to open it,
+  or 2 to answer in the chat. Before, the skills went straight to the list in the chat there.
+- harness-sync's report: every section starts collapsed, and a click on its heading opens it. The heading says how
+  many changes or findings are inside; the summary and your answers with Send stay visible.
+
 ## 0.5.2 — 2026-12-22
 
 - When the checklist panel can't be shown, the panel itself now points Claude to the numbered list in the chat,

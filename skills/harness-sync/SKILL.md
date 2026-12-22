@@ -133,11 +133,12 @@ seen the report and approved that change (step 8). Ask with the first of these t
    lets this run read that project's Claude files and propose changes to them.", `note` "Nothing is changed in a
    project unless you approve that change in the report.", `confirm` "Scan these", and one item per project: `id`
    its number as a string, `label`, `detail` the path (plus "never scanned" where true), and `picked` as listed, so
-   last time's projects start ticked. The person ticks and unticks, or uses All or None, and confirms.
+   last time's projects start ticked. The person ticks and unticks (pressing rows, or typing their numbers in the
+   panel), or uses All or None, and confirms; in a terminal too narrow for it, a row above the prompt opens it.
    - `done`: the numbers ticked; an empty list means the user level and Claude Desktop only.
    - `closed`: ask in the chat whether to pick again or stop the run; read no project meanwhile.
-   - `unavailable`, or no such tool (the plugin's panel isn't loaded, an older Claude Code, a terminal too narrow
-     for it): one list in the chat, next.
+   - `unavailable`, or no such tool (the plugin's panel isn't loaded, an older Claude Code, a run with no screen,
+     or the person chose to answer in the chat): one list in the chat, next.
 2. **One list in the chat**, never the question dialog: the dialog can't show boxes already ticked and splits a
    long list into sections (the user's decision, 2026-12-14). Under the same two sentences, the second in bold, one
    numbered line per project: `[x]` for last time's pick, `[ ]` for the others, its label and path, plus "never
@@ -583,6 +584,15 @@ Never read a project's code, configuration or documents for the notice. Findings
 usual sections, like every other finding; the notice names their row numbers.
 
 Write in the language the user writes to you. The report is a Claude artifact; don't print it in the chat.
+- **Sections open and close** (the user's decision, 2026-12-22): each section is a `<details>` without `open`, its
+  heading inside the `<summary>`, so the page starts with all of them collapsed: the notice on secrets (its red
+  frame around the whole of it), the security section, each place's changes in both parts, the installed plugins,
+  each list of the end matter (item 9) and the glossary. Always visible: the title, the summary, the headings of the
+  two parts with their opening lines (a basic run's line in part 2 too), and the answers, so Send is easy to find.
+  A heading says what it holds, so nothing serious is hidden: the number of changes and, for security, how serious
+  the worst finding is ("Security: 3 findings, the worst is High"). Nothing else to press goes inside a
+  `<summary>`. Links to a row or a glossary term point to its `id`: the browser opens the section around it. The
+  Markdown report stays flat, since its boxes are ticked in the text.
 - **Look** (the user's decisions, 2026-12-14): compact type: body text about 15px, the opening paragraph 16px, the
   title about 29px, section headings 21px, row titles 17px, and labels, notes and details a step below the body
   text, never under 12px. The notice on secrets sits in a red frame: a 2px border around the whole notice, in a red
@@ -600,8 +610,8 @@ Write in the language the user writes to you. The report is a Claude artifact; d
   share it, and never copy its content into the library.
 - **Chat:** the link, the number of proposed changes (in an advanced run, how many of them are in part 2) and of
   security findings (with the worst severity), and one
-  request in plain words: "Look through the report: tick the changes you want, add a note where you want one done
-  your way, then press Send at the end and type 'sent' here. You can also answer here: 'all' (every change in
+  request in plain words: "Look through the report: click a heading to open its section, tick the changes you want,
+  add a note where you want one done your way, then press Send at the end and type 'sent' here. You can also answer here: 'all' (every change in
   part 1), 'all advanced' (part 2 as well), '1, 3, 5' or 'bundle <id>', 'explain 4', a change to a row, or
   something of your own." When there are shared-skill rows and
   the user answers in the chat, they say which way: "6 use", "6 add" or "6 keep". Then stop until the user
@@ -729,9 +739,9 @@ step 8. Rows the user only picked or left out need nothing more: step 6 already 
 Update the step 7 report: rewrite the same file and republish it, so the link stays the same. Don't print it in
 the chat.
 
-- **Content**, for the same readers as step 7 and in the same order: a plain summary of the outcome (adjusted, or
-  stopped before adjustments) and of what changed, named by place ("all your projects", "Project: <folder>"); then a
-  checklist **What you need to do now** (edit Claude Desktop, replace a secret, tell a plugin's author what the check
+- **Content**, for the same readers as step 7 and in the same order, its sections collapsed as there: a plain
+  summary of the outcome (adjusted, or stopped before adjustments) and of what changed, named by place ("all your
+  projects", "Project: <folder>"); then, always visible, a checklist **What you need to do now** (edit Claude Desktop, replace a secret, tell a plugin's author what the check
   found, restart Claude Code, `/reload-plugins`, commit the changes in a shared repo); then the notice on secrets, as
   in step 7; then the security section with what was fixed and what still needs the user; then every proposal row
   marked **Applied** or **Not applied** (with the reason), in its part as in step 7 (a basic run keeps part 2's line),

@@ -75,8 +75,10 @@
       for (const c of members) c.apply.checked = true
       changed()
     })
+    // A heading that opens a collapsed section sits in its <summary>: the button goes under it, not into it.
     const head = group.querySelector('h2, h3, h4')
-    head ? head.after(all) : group.prepend(all)
+    const above = head?.closest('summary') || head
+    above ? above.after(all) : group.prepend(all)
   }
 
   // The closing section.

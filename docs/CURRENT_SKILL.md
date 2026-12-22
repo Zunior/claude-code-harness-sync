@@ -168,6 +168,10 @@ Steps (numbered as in `SKILL.md`):
    numbers running on from part 1, with its own "tick all"; the Tick all at the end then takes part 1 only. In
    the chat, "all" means part 1 and "all advanced" adds part 2. Each place in part 2 opens with its map of
    instructions and checks: a count line and a folded table (below).
+   Since 2026-12-22 every section starts **collapsed** and a click on its heading opens it (`<details>`, the heading
+   in its `<summary>`): the notice on secrets, security, each place's changes, installed plugins, the closing lists
+   and the glossary. The heading says how many changes or findings are inside and how serious the worst one is. The
+   summary, the headings of the two parts and the answers with Send stay visible. The Markdown report stays flat.
 7. **Confirm (step 8):** answers sent from the report are read from the page's data: ticked rows are picked, a
    note is a question (answered like "explain <n>") or a wish that changes the row, and the closing note holds the
    user's own changes. Each row says its part: an advanced row left unticked is only not picked, never declined.
@@ -187,7 +191,7 @@ Steps (numbered as in `SKILL.md`):
     not picked keep their earlier fingerprints). After a no, only the log entry.
 11. **Final report (step 12):** the same artifact is updated with the outcome, in the same plain style: a summary
     of what changed where, a checklist "What you need to do now" (Desktop edits, replacing a secret, restarts,
-    commits in shared repos), the notice on secrets, the security section with what was fixed and what still
+    commits in shared repos), both always visible, then the sections, collapsed as before: the notice on secrets, the security section with what was fixed and what still
     needs the user, then every
     row marked Applied or Not applied with its details collapsed, the user's own changes and the practices noted
     for the library. The chat gets the link, the counts and the next action; when practices were noted, it points
@@ -207,8 +211,13 @@ run shows last time's pick already ticked, and the refresh offers only projects 
   token saves nothing. The pick is `selection` in `state.json`: the date and the project paths.
 - **Asking, first choice: the checklist panel.** The plugin's mod (`hooks/checklist.tsx`) registers a tool,
   `mcp__harness__checklist`. The skill calls it with the items and which start ticked; a panel opens beside the
-  chat with the question, an optional `note` in bold under it, a row per project (`[x]`/`[ ]`, keys 1-9), All (a),
-  None (n), the confirm button (d) and Cancel. The buttons sit right under the last row: the list scrolls in a part
+  chat with the question, an optional `note` in bold under it, a numbered row per project (`1  [x] name`) that a
+  press ticks or unticks, a field for typed answers, All (a), None (n), the confirm button (d) and Cancel. The field
+  takes the answers the list in the chat takes: "1 3 5" or "2-4" set the ticks, "+2 -3" changes them, "all",
+  "none", and "ok" confirms; an answer it can't read keeps the ticks and the text and says why under the field. It
+  has the keyboard when the panel opens, in the terminal and in VS Code alike, so the letter keys of the buttons
+  reach them only after Tab (since 2026-12-22, when the user asked for one way to answer on both; before, rows had
+  keys 1-9 and no number past the ninth). The buttons sit right under the last row: the list scrolls in a part
   of its own only when the pane is too short for it, since such a part takes every free row and, docked beside a
   fullscreen transcript, pushed the buttons to the bottom of the screen (fixed 2026-12-14). The
   tool waits for the answer and returns it as JSON text: `done` with the ticked ids, `closed`, or `unavailable`
@@ -222,9 +231,16 @@ run shows last time's pick already ticked, and the refresh offers only projects 
   pre-tick and holds 4 options per question; the user asked for one list with ticks instead. The refresh and
   `/company-plugins` ask the same way, and the panel's own tool description says so (until 2026-12-21 it still
   named the question dialog).
-- **Terminal and VS Code.** The panel is drawn by both. In the terminal CLI a pane that opens by itself is placed
-  only when the window is wide enough (about 144 columns, less once the person has opened that pane before); a
-  narrower window gets `unavailable`, so the skill falls back to the list in the chat. The panel needs a Claude
+- **Terminal and VS Code.** The panel is drawn by both. In the terminal CLI a pane Claude opens is placed only
+  from 144 columns (110 for a pane id the person opened before; each call has an id of its own). In a narrower
+  window the call keeps waiting and a row above the prompt offers the checklist: "1: Open the checklist" opens it
+  inline above the prompt at any width, since a press counts as the person asking, and "2: Answer in the chat"
+  ends the call `unavailable`, so the skill asks with the list in the chat. A bare digit typed in an empty prompt
+  presses those, so no mouse is needed. Clicks reach a panel only in Claude Code's fullscreen layout (`/tui
+  fullscreen`, saved as `tui` in the settings, or `CLAUDE_CODE_NO_FLICKER=1`); on the classic layout the panel says
+  so in a dim line, from the render's `viewport.isFullscreen`, and the person types the numbers. The user wants the
+  box beside a project clickable in the CLI as in VS Code (2026-12-22). Until 2026-12-22 a
+  narrower window got `unavailable` at once, and the user saw only the list in the chat there. The panel needs a Claude
   Code that loads plugin mods and the plugin loaded (installed, or its folder in `CLAUDE_CODE_PLUGIN_DIRS`);
   skills linked into `~/.claude/skills` alone have no such tool and use the list in the chat.
 - **The refresh's question.** `harness-library-refresh` starts with `inventory.py --show-selection`. When
@@ -642,6 +658,18 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   one of the user's own, and unpinned container images, in `security.py` and section 2 of `SECURITY_PATTERNS.md`, with
   tests in `tests/python/test_security.py`. Run read-only on the maintainer's machine: one Low finding, a user-scope
   server on the SSE transport.
+- 2026-12-22: the checklist panel numbers every row and takes typed answers in a field, and in a terminal too
+  narrow for it a row above the prompt offers it (open it, or answer in the chat). It passes
+  `claude plugin validate --strict` and 22 tests in `claude plugin test` (new: the numbers and the field on both
+  surfaces, each kind of typed answer, one it can't read, "ok", the line on clicks on the classic layout only, the
+  waiting row offered and cleared, its two buttons, and no row while nothing waits or a survey holds the band). Not
+  tried live yet: typing in the field, clicks in a fullscreen terminal, and the row above the prompt in a real
+  narrow terminal.
+- 2026-12-22: the report's sections start collapsed. `report-answers.js` now puts a group's "Tick all" under a
+  heading that opens a section, not inside it. Tried in a browser on a sample page: all sections closed at first,
+  a click opens and closes one, ticks and notes survive the closing, links to a row or a glossary term open the
+  section around it, and Send stays visible. The first real report with it (an
+  advanced run, 27 changes, the same day) was checked the same way at phone and desktop width; Send not yet.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel, and the panel in a terminal (its round trip returned
   an answer in VS Code on 2026-12-09); a full run of either skill with the pick.
