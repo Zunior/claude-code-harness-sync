@@ -28,8 +28,8 @@ machines):
   project), and of the installed plugins from catalogs other than the company's and Anthropic's; it never prints
   a secret value.
 - `checks.py`: read-only, for an advanced run: per place, the checks (hooks, permission deny and ask rules, the
-  sandbox, reviewer subagents), the instruction lines a program might check, and the feedback memories (step 5,
-  Instructions and checks); it never prints a value either.
+  sandbox, reviewer subagents), the instruction files with the lines a program might check, and the feedback
+  memories (step 5, Instructions and checks); it never prints a value either.
 - `LIBRARY.md`: library entry format, sharing rules, decisions. **Read it before noting a practice** (step 6):
   its sharing rules apply to the notes too.
 - `report-answers.js`: the report's answer controls (a tick and a note per row, Send at the end); step 7 inlines
@@ -345,10 +345,12 @@ beta, so its names can change.
 **Instructions and checks** (advanced run only; the user's decision, 2026-12-18). A rule that nothing checks gets
 broken, and a check that no instruction mentions makes Claude fail and try again. `checks.py --selected` (steps
 2-3) lists per place every check (hooks with what their event lets them do, whether a program or Claude decides,
-and why one may not run; permission deny and ask rules; the sandbox; reviewer subagents), the instruction lines
-that keywords suggest a program could check, and the feedback memories. It reads every instruction file of each
-picked place, not only the changed ones. A project also has the user level's checks. Then:
+and why one may not run; permission deny and ask rules; the sandbox; reviewer subagents), every instruction file of
+the place, not only the changed ones, the lines in them that keywords suggest a program could check, and the
+feedback memories. A project also has the user level's checks. Then:
 
+- Read each place's instruction files in full and find in them every rule a program could check. The script's lines
+  are only a starting point: its keywords miss such rules, and find lines no program can check.
 - Pair each instruction with the check that enforces it, if any. Drop the lines a program can't check after all
   (they need judgment: clear names, plain words, "ask when unsure") and the lines that only describe a check. Open
   a hook's script when its name doesn't say what it checks. CI pipelines, git hooks, `.gitignore` and the
@@ -366,8 +368,9 @@ picked place, not only the changed ones. A project also has the user level's che
   what to do instead. Plugin hooks are listed, never proposed for: the user can't edit them.
 - Missing or weak guards against printing secrets, reading secret files and commands that can't be undone stay
   security findings in part 1 (`guardrail-missing`, `guardrail-weak`): the map points to their rows and proposes
-  nothing twice. Other checks that may not run (they fail open, their script is missing, hooks are switched off)
-  show as such in the map.
+  nothing twice. Other checks that may not run (they fail open, their script is missing, the program that starts
+  them isn't on this computer, hooks are switched off) show as such in the map. A program in the Microsoft Store's
+  folder is tested with `--version` first, as for a `guardrail-weak` finding.
 - These candidates are advanced: they go into part 2, with the map (step 7). Each is decided per instruction
   (step 11): skip it when `library.py matrix --target <target>` shows a decision for its entry with the same item,
   or `declined` for the entry itself there, unless the entry was revised since. A check for a kind of rule that no

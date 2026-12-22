@@ -1301,12 +1301,12 @@ def program_gap(h: dict, root: Path | None, plugin_root: Path | None) -> str | N
         p = hook_path(word, root, plugin_root)
         if p is None or p.is_file() or (os.name == "nt" and p.with_name(p.name + ".exe").is_file()):
             return None
-        return f"its program {inv.tilde(p)} isn't there, so the guard can't start"
+        return f"its program {inv.tilde(p)} isn't there, so the hook can't start"
     if word in SHELL_WORDS or not re.fullmatch(r"\w[\w.+-]*", word):
         return None
     found = shutil.which(word, path=os.pathsep.join([*git_dirs, os.environ.get("PATH", "")]))
     if found is None:
-        return f"its program `{word}` isn't found on this computer, so the guard can't start"
+        return f"its program `{word}` isn't found on this computer, so the hook can't start"
     if os.name == "nt" and STORE_PYTHON.search(found):
         return (f"its program `{word}` may not start: on this computer the name leads to the Microsoft Store's folder, "
                 f"where it is often only a shortcut to the Store (`{word} --version` shows a version when Python is "
@@ -2046,7 +2046,7 @@ def main() -> int:
     if args.selected and args.project:
         ap.error("--selected and --project don't go together")
     if args.selected and not inv.load_selection():
-        print("ERROR: no saved pick. Run inventory.py --list, ask the user which projects to scan, then --select")
+        print(inv.no_pick_error())
         return 2
 
     rep = Report()

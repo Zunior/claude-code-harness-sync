@@ -394,6 +394,14 @@ class InvalidStateTests(InventoryCase):
         self.assertIn("ERROR:", out)
         self.assertEqual(self.state_file.read_bytes(), self.BROKEN)
 
+    def test_selected_names_the_broken_state_json_in_every_script(self):
+        for name in ("inventory.py", "checks.py", "security.py"):
+            with self.subTest(script=name):
+                r = self.sb.run(HARNESS_SYNC / name, "--selected", extra_env={"PATH": self.path_without_git})
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("state.json is not valid JSON, so the saved pick can't be read", r.stdout)
+                self.assertNotIn("no saved pick", r.stdout)
+
     def test_list_warns_and_still_lists_the_projects(self):
         r = self.sb.run(INVENTORY, "--list", extra_env={"PATH": self.path_without_git})
         self.assertEqual(r.returncode, 0, r.stderr)

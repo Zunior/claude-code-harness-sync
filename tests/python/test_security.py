@@ -498,12 +498,6 @@ class Guardrails(SecurityCase):
         else:
             self.assertNotIn("misses the", f["what"])
 
-    def fake_program(self, folder: Path, name: str) -> Path:
-        """An empty file that a PATH lookup takes for the program `name`. Nothing runs it."""
-        p = self.sb.write(folder / (name + (".exe" if os.name == "nt" else "")), "")
-        p.chmod(0o755)
-        return p
-
     def test_guardrail_weak_for_a_guard_whose_program_is_not_on_this_computer(self):
         files = {".claude/hooks/block_secret_output.py": "import sys\nsys.exit(0)\n"}
         gone = self.sb.project("gone", {**files, ".claude/settings.json": json.dumps({"hooks": {"PreToolUse": [
@@ -514,7 +508,7 @@ class Guardrails(SecurityCase):
 
         [f] = self.only(findings, "guardrail-weak", level_of(gone))
         self.assertEqual(f["severity"], "medium")
-        self.assertIn("its program `no-such-python-here` isn't found on this computer, so the guard can't start",
+        self.assertIn("its program `no-such-python-here` isn't found on this computer, so the hook can't start",
                       f["what"])
         self.assertNotIn("fails open", f["what"])
         self.assertEqual(f["cwe"], "CWE-636 Not Failing Securely")

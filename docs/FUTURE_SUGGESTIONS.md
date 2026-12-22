@@ -24,10 +24,10 @@ decided.
 | 18 | Guardrail coverage: next steps                              | decided 2026-12-22: start check built          |
 | 19 | Advanced practices: a tier, not a second skill              | built 2026-12-18; one idea left (skill evals)  |
 | 20 | Report answers that reach the chat by themselves            | built 2026-12-22                               |
-| 21 | Secrets in one protected place: a notice in every report    | notice built 2026-12-14; file scan not chosen  |
-| 22 | Checks for this repository's own rules                      | built 2026-12-18                               |
-| 23 | Instructions and the checks behind them                     | built 2026-12-18                               |
-| 24 | Library sync for users outside the team                     | idea                                           |
+| 21 | Secrets in one protected place: a notice in every report    | built 2026-12-14; practice extended 2026-12-22 |
+| 22 | Checks for this repository's own rules                      | built 2026-12-18; last points settled 12-22    |
+| 23 | Instructions and the checks behind them                     | built 2026-12-18; last points settled 12-22    |
+| 24 | Library sync for users outside the team                     | solved: the public copy syncs from GitHub      |
 
 ## 1. Ask users about their biggest pain
 
@@ -416,13 +416,19 @@ Raised by the user on 2026-12-14, during a review run, and decided the same day.
   project held 2 real findings.
 - **Not chosen: a row per secret that advises a code change.** The advice to move a secret and change the code that
   reads it is part of the notice's general text.
-- **Open.**
-  - Whether the notice's fixed text should live in its own file in the skill folder, so its wording stays the same
-    from run to run and across languages.
-  - Whether `security.py` should report a project whose settings have no Read deny rule for env files even when no
-    env file is seen near its root (today `deny-secret-file-reads` applies only when such files are found by name).
-  - The practice is noted for the library (one protected place for a project's secrets); the refresh decides
-    whether it becomes an entry of its own or stays the notice plus the entries it rests on.
+- **Decided on 2026-12-22**, closing the three points left open:
+  - The notice's text stays in SKILL.md, not in a file of its own: two reports eight days apart gave the same advice
+    in nearly the same words.
+  - A missing Read deny rule is reported without an env file in sight: `guardrail-missing` already does it, at Low,
+    and a test covers it.
+  - No entry of its own for "one protected place for a project's secrets". The library had most of it
+    (`deny-secret-file-reads`, `never-print-credentials`, `block-credential-printing-hook`), so
+    `deny-secret-file-reads` got the two missing pieces: loading the env file inside the one command that needs it,
+    and a committed example file with the names. Tried on 2.1.355 with a made-up value: with the rule on, the Read
+    tool and `cat` were refused and the command still got the value.
+  - Left out of the entry: `CLAUDE_ENV_FILE`, which gives a secret to every shell command of a session, and `${VAR}`
+    in MCP config, which is filled from the process environment and not from a project's `.env`
+    (`mcp-credentials-from-environment` covers those tokens).
 
 ## 22. Checks for this repository's own rules
 
@@ -479,13 +485,19 @@ broken. Built the same day, as the first piece of that work.
     PowerShell tools still show them.
   - `changelog.py --mark` wrote `state.json` with CRLF line endings on Windows; it now writes LF, as `inventory.py`
     does.
-- **Found by the new tests, not fixed yet.**
-  - Minor: with a broken `state.json`, `inventory.py --selected` says "no saved pick" instead of naming the broken
-    file; `plugins.py`'s home-folder check compares paths as written, so a short (8.3) or linked spelling misses.
-- **Open.**
-  - Not tried live yet: the Stop hook's message reaching Claude, and the ask rule's prompt. Both need a session
-    started after `.claude/settings.json` was added.
-  - Running the tests in an Azure DevOps pipeline on pushes to `develop` and `main`.
+- **Found by the new tests, fixed on 2026-12-22.** Both have a test.
+  - With a broken `state.json`, `--selected` said "no saved pick" in `inventory.py`, `checks.py` and `security.py`. It
+    now names the broken file (`no_pick_error` in `inventory.py`, used by all three).
+  - `plugins.py`'s home-folder check compared paths as written, so a home folder spelled by its short (8.3) name or
+    through a link was missed, and a project install could have gone into the user settings. Both paths are now
+    resolved first.
+- **Decided on 2026-12-22**, closing the open points:
+  - Both parts work live. The Stop hook handed a session its finding (a skill script changed, CURRENT_SKILL.md
+    hadn't). In a throwaway project in auto mode, the version edit went through without the ask rule and was stopped
+    with it.
+  - No Azure DevOps pipeline yet: one person commits here, and the tests run before each commit. It is worth adding
+    when a second person pushes. The tests also pass on Linux (Ubuntu 24.04 in WSL, Python 3.12, the Windows-only
+    ones skipped). They have never run on macOS.
 
 ## 23. Instructions and the checks behind them
 
@@ -564,14 +576,21 @@ user agreed (choices under Decided, below).
   and `security.py` output each run (slower, and no test can hold it); a decision per rule with `--item`, not the
   rule named in the reason of a decision for the practice (one "no" would hide that practice for every rule in that
   place); the table folded under each place's count line (the recommendation, not changed).
-- **Open.**
-  - Not tried yet: a full advanced run with the map in a report.
-  - The keywords lean towards finding too many candidates; tune them after the first real runs.
+- **Decided on 2026-12-22**, closing the open points after the first full advanced run with the map (4 places):
+  - Claude reads each place's instruction files in full, and `checks.py` names them. The keywords had listed 57
+    lines, about a third of them rules a program could check, and in this repository only 2 of the 11 such rules.
+    They stay as they are: wider ones found all 11 but listed 16 of the file's 22 paragraphs and list items. The
+    files are short (6 files, about 700 lines, for those 4 places).
+  - The map also says when a check can't start because its program isn't on this computer (`program_gap` in
+    `security.py`, which until then only looked at guards).
+  - Still to see: the map's proposals applied, once the user has answered that report.
 
 ## 24. Library sync for users outside the team
 
-Raised on 2026-12-21, when the repository got a public copy on GitHub. `library-source.json` points to the team's
-Azure DevOps repository, so someone who installs the plugin from GitHub gets a "couldn't be fetched" note on every
-run and uses the library the plugin shipped with; the README tells them to set `library_source` in `config.json`.
-Options: read the source from where the plugin was installed (its marketplace or git address), try GitHub when Azure
-DevOps can't be reached, or keep the README note.
+Raised on 2026-12-21, when the repository got a public copy on GitHub: `library-source.json` names the team's own
+repository, which someone who installs the plugin from GitHub can't reach.
+
+**Solved, closed on 2026-12-22.** The script that builds the public copy puts the GitHub address in its
+`library-source.json`, in every public release checked (from 0.5.0 on). Tried that day the way an outside user would,
+with a fresh clone, an empty home folder and no sign-in: the first sync brought 38 practices and 2 bundles from
+GitHub, the second found nothing new, and `library.py check` had no problems. Nothing else was needed.

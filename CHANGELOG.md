@@ -10,6 +10,13 @@ an installed plugin updates when it changes.
   and never runs the guard.
 - The library has a new advanced practice: run the project's formatter and linter on each file Claude edits. The
   practice for scheduled Claude jobs now also sets a spending limit.
+- The library's practice for keeping Claude out of secret files now also says how a command can use a secret that
+  Claude never sees, and to keep an example file with the names in git. harness-sync offers it again where you
+  already decided on it.
+- harness-sync's advanced run now reads each picked place's CLAUDE.md and rules files in full to find the
+  instructions a program could check. Before, it started from a keyword search that missed some. Its map also says
+  when a check can't start because its program isn't on your computer.
+- harness-sync: when its saved state file is damaged, the scripts now say so instead of "no saved pick".
 - harness-sync's report: Send now reaches the chat by itself, so you no longer type "sent". The first time, claude.ai
   asks whether the page may comment as you. Claude still sums up your answers and asks in the chat before it changes
   anything. When the session is closed or has been idle for hours, the page asks you to type "sent", as before.

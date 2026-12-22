@@ -228,6 +228,12 @@ class SandboxCase(unittest.TestCase):
         self.sb = Sandbox()
         self.addCleanup(self.sb.cleanup)
 
+    def fake_program(self, folder: Path, name: str) -> Path:
+        """An empty file that a PATH lookup takes for the program `name`. Nothing runs it."""
+        p = self.sb.write(folder / (name + (".exe" if os.name == "nt" else "")), "")
+        p.chmod(0o755)
+        return p
+
     @classmethod
     def tearDownClass(cls) -> None:
         changed = real_data_changes()

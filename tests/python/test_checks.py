@@ -43,6 +43,9 @@ class ChecksCase(support.SandboxCase):
         super().setUp()
         self.sb.config(exclude=[])  # the sandbox sits under AppData on Windows: see support.py
         self.secrets: list[str] = []
+        # The hooks below start with `python`: found here, whatever the machine that runs the tests calls it.
+        self.fake_program(self.sb.root / "bin", "python")
+        self.sb.env["PATH"] = os.pathsep.join([str(self.sb.root / "bin"), self.sb.env.get("PATH", "")])
 
     def plant(self) -> str:
         value = rand()
@@ -147,6 +150,18 @@ class ChecksTest(ChecksCase):
                       "~/.claude/settings.json:", text)
         self.assertIn("deny rule Read(./.env)", text)
 
+    def test_a_hook_whose_program_is_not_on_this_computer_may_not_run(self):
+        self.sb.write(".claude/hooks/lint.py", "print('ok')\n")
+        self.sb.write(".claude/hooks/format.py", "print('ok')\n")
+        self.sb.write_json(".claude/settings.json", {"hooks": {"PostToolUse": [{"matcher": "Edit|Write", "hooks": [
+            {"type": "command", "command": "no-such-python-here ~/.claude/hooks/lint.py"},
+            {"type": "command", "command": "python ~/.claude/hooks/format.py"}]}]}})
+        hooks = self.hooks(self.place(self.data()))
+        self.assertEqual(hooks["lint.py"]["may_not_run"],
+                         ["its program `no-such-python-here` isn't found on this computer, so the hook can't start"])
+        self.assertEqual(hooks["format.py"]["may_not_run"], [])
+        self.assertIn("; may not run: its program `no-such-python-here` isn't found", self.run_script(CHECKS).stdout)
+
     @unittest.skipUnless(ON_WINDOWS, "the PowerShell tool is Windows only")
     def test_a_bash_only_hook_with_the_same_script_for_powershell_is_no_gap(self):
         self.sb.write(".claude/hooks/log.py", "print('ok')\n")
@@ -200,6 +215,20 @@ class ChecksTest(ChecksCase):
         self.assertEqual(set(got), {(claude, 2), (claude, 5), (claude, 7), (claude, 14),
                                     ("~/.claude/rules-extra.md", 1), ("~/.claude/rules/format.md", 5)},
                          "a rule that needs judgment, a code block or a comment was listed")
+
+    def test_every_instruction_file_is_named_also_one_without_a_keyword(self):
+        """Claude reads these files in full: the keywords miss rules."""
+        self.sb.write(".claude/CLAUDE.md", "Never raise the version.\n\n@more.md\n")
+        self.sb.write(".claude/more.md", "Write plain words.\n")
+        self.sb.write(".claude/rules/style.md", "One\ntwo\n")
+        user = self.place(self.data())
+        self.assertEqual(user["instructions"], [])
+        self.assertEqual([(f["file"], f["lines"], f.get("imported_by")) for f in user["instruction_files"]],
+                         [("~/.claude/CLAUDE.md", 3, None), ("~/.claude/rules/style.md", 2, None),
+                          ("~/.claude/more.md", 1, "~/.claude/CLAUDE.md")])
+        self.assertIn("Instruction files, to read in full: ~/.claude/CLAUDE.md (3 lines), ~/.claude/rules/style.md "
+                      "(2 lines), ~/.claude/more.md (1 line, imported by ~/.claude/CLAUDE.md)",
+                      self.run_script(CHECKS).stdout)
 
     def test_project_place_has_its_checks_instructions_and_feedback_memories_only_when_picked(self):
         alpha = self.sb.project("alpha", {

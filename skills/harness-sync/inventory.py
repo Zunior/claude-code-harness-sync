@@ -799,6 +799,14 @@ def load_selection() -> dict | None:
     return None
 
 
+def no_pick_error() -> str:
+    """What --selected says when load_selection() finds no pick: none saved yet, or state.json can't be read."""
+    if load_state() is None:
+        return (f"ERROR: {show(STATE_FILE)} is not valid JSON, so the saved pick can't be read; fix or remove it, "
+                "then pick again")
+    return "ERROR: no saved pick. Run inventory.py --list, ask the user which projects to scan, then --select"
+
+
 def picked_keys() -> set[str]:
     sel = load_selection()
     return {norm(p) for p in sel["projects"]} if sel else set()
@@ -984,7 +992,7 @@ def main() -> int:
         if args.project:
             ap.error("--selected and --project don't go together")
         if not load_selection():
-            print("ERROR: no saved pick. Run --list, ask the user which projects to scan, then --select")
+            print(no_pick_error())
             return 2
 
     if args.record:

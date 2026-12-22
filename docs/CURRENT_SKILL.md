@@ -64,7 +64,7 @@ writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 | `skills/harness-sync/library.py`                   | library lint, index, sync, decisions, dependencies, bundles    | yes           |
 | `skills/harness-sync/library-source.json`          | where the shared library is: repository URL, branch, folder    | yes           |
 | `skills/harness-sync/security.py`                  | read-only security check of every harness; never prints values | yes           |
-| `skills/harness-sync/checks.py`                    | read-only lists for an advanced run: each place's checks, the instruction lines a program might check, feedback memories; never prints values | yes |
+| `skills/harness-sync/checks.py`                    | read-only lists for an advanced run: each place's checks, its instruction files and the lines a program might check, feedback memories; never prints values | yes |
 | `skills/harness-sync/report-answers.js`            | the report's tick boxes, notes and Send, inlined in each report | yes          |
 | `skills/harness-sync-advanced/SKILL.md`            | starts harness-sync with `--advanced`; only the user starts it | yes           |
 | `skills/harness-library-refresh/SKILL.md`          | the refresh procedure                                          | yes           |
@@ -389,12 +389,15 @@ a rule that nothing checks gets broken, and a check that no instruction mentions
 - **`checks.py --selected`** lists per place (the user level, each picked project): every check, meaning hooks of
   every event and type from managed, user, project and local settings and from the plugins that are on there (each
   with what its event lets it do, whether a program or a model decides, and why it may not run: it fails open, its
-  script is missing, or on Windows it covers Bash but not PowerShell), permission deny and ask rules, the sandbox,
-  and subagents whose name or description says they review; the instruction lines a program might check, whole
-  paragraphs and list items from CLAUDE.md files (with the files they import with `@`) and rules files, found by
-  keywords and tagged with a kind (commit or push, command, file or path, file format, before the turn ends,
-  companion change); and the feedback memories. Names and masked text only. Code blocks, headings and comments
-  are skipped.
+  script is missing, the program that starts it isn't on this computer (since 2026-12-22, the start check of
+  `security.py`), or on Windows it covers Bash but not PowerShell), permission deny and ask rules, the sandbox,
+  and subagents whose name or description says they review; the instruction files, meaning CLAUDE.md files (with the
+  files they import with `@`) and rules files; the lines in them a program might check, whole paragraphs and list
+  items found by keywords and tagged with a kind (commit or push, command, file or path, file format, before the
+  turn ends, companion change); and the feedback memories. Names and masked text only. Code blocks, headings and
+  comments are skipped.
+- **Claude reads the instruction files in full** (since 2026-12-22). The script's lines are only a starting point:
+  the keywords miss rules, and wider ones list nearly the whole file.
 - **Claude pairs them** and drops what a program can't check. It proposes, as part 2 rows: a check for an
   instruction nothing checks (in the form of the library entry that fits), a check for a correction that keeps
   coming back in feedback memories, and one line of instruction for a hook in the user's or the project's own
@@ -520,7 +523,8 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   terms from `config.json`, the user's own name (the parts of the home folder's name, except generic account names
   such as `root` or `user`), absolute paths, emails, IP addresses, credentials and private hosts.
 - **Shared copy and sync** (built 2026-11-26). The shared library is `library/` on `main` of the plugin
-  repository (`library-source.json`; `library_source` in `config.json` overrides it). Every run of either skill
+  repository (`library-source.json`; `library_source` in `config.json` overrides it). In the public GitHub copy
+  that file names the GitHub repository, so its users sync from there without a sign-in. Every run of either skill
   starts with `library.py sync`: a shallow git clone or update of that branch into
   `~/.claude/harness-sync/library-upstream/`, then new and changed files are copied into the user's library copy
   and `INDEX.md` is regenerated. A file the user changed since the last sync is kept (deleting it takes the
@@ -566,7 +570,7 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 | `library.py marketplaces [--team A,B]`             | the marketplaces added on the machine, the team's marked; `--team` saves the team's pick |
 | `library.py marketplaces NAME... [--plugin P] [--fetch-to DIR]` | each plugin's skills, the file to read and the covering card; `--fetch-to` reads the marketplace's repository as it is now and plugins kept in their own repository |
 | `security.py [--selected \| --project P] [--json] [--all-plugins]` | security check of the user level, the picked projects (or every project, or one) and the installed plugins from other catalogs, worst first; `--all-plugins` also checks plugin versions an earlier run checked |
-| `checks.py [--selected \| --project P] [--json]`    | for an advanced run: per place, the checks, the instruction lines a program might check, and feedback memories |
+| `checks.py [--selected \| --project P] [--json]`    | for an advanced run: per place, the checks, the instruction files with the lines a program might check, and feedback memories |
 
 ## Status
 
@@ -700,5 +704,10 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   permission refused, no `comments`, and no `db`. Then once for real, on a private test page from a local VS Code
   session: the notice came within half a minute, and the ticks read back as set. Not tried yet: a real report, a
   terminal session, and a session that was resumed or idle for hours.
+- 2026-12-22: the map of instructions and checks after its first full advanced run (FUTURE_SUGGESTIONS.md item 23).
+  `checks.py` names the instruction files for Claude to read in full and says when a hook's program isn't on this
+  computer, with tests in `tests/python/test_checks.py`. Run read-only on the maintainer's machine over the same 4
+  places: 6 files named, the 12 hooks listed as before, no gap in any. Not tried yet: an advanced run that starts
+  from the full files, and the map's proposals applied.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel button; a full run of either skill with the pick.

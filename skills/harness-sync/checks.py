@@ -9,9 +9,10 @@ this lists both sides, so that Claude can pair them (SKILL.md, step 5, "Instruct
   that are on for the place), each with what its event lets it do, whether a program or a model decides, and why
   it may not run; permission deny and ask rules; the sandbox; subagents whose name or description says they
   review or verify;
-- instruction lines a program might check, found by keywords in CLAUDE.md files (with the files they import with
-  @) and rules files, with file:line and the kinds of check they suggest. Keywords only find candidates: Claude
-  decides which ones a program can really check;
+- the instruction files: CLAUDE.md files (with the files they import with @) and rules files, for Claude to read in
+  full;
+- the lines in them a program might check, found by keywords, with file:line and the kinds of check they suggest.
+  They are a starting point only: keywords miss rules and find lines no program can check, so Claude decides;
 - feedback memories, where a correction that keeps coming back shows.
 
 It reads harness files only, never project code, and prints short masked text: names, never values. A project
@@ -54,8 +55,8 @@ MODEL_TYPES = {"prompt", "agent"}
 BASH_ONLY = "Bash only: on Windows Claude also runs commands through PowerShell"
 REVIEWER = re.compile(r"(?i)review|verif|check|audit|inspect|critic|evaluat|validat|judge")
 
-# Kinds of instruction a program might check, and the words that suggest each. They find candidates for Claude
-# to judge, so they lean towards finding too many rather than too few.
+# Kinds of instruction a program might check, and the words that suggest each. A starting point for Claude, who
+# reads the files in full: words that find every such rule find nearly every line (tried 2026-12-22).
 KINDS = [
     ("commit or push", r"\b(?:commit(?:s|ted|ting)?|push(?:es|ed|ing)?|merge|rebase|amend|force[- ]push)\b|"
                        r"--no-verify"),
@@ -174,9 +175,9 @@ def all_instruction_files(root: Path | None) -> list[tuple[Path, Path | None]]:
     return out
 
 
-def instruction_lines(root: Path | None) -> list[dict]:
+def instruction_lines(files: list[tuple[Path, Path | None]]) -> list[dict]:
     out = []
-    for path, via in all_instruction_files(root):
+    for path, via in files:
         for n, block in prose_blocks(path):
             kinds = [k for k, rx in KIND_RES if rx.search(block)]
             if not kinds:
@@ -186,6 +187,16 @@ def instruction_lines(root: Path | None) -> list[dict]:
             if via is not None:
                 item["imported_by"] = inv.tilde(via)
             out.append(item)
+    return out
+
+
+def file_entries(files: list[tuple[Path, Path | None]]) -> list[dict]:
+    out = []
+    for path, via in files:
+        item = {"file": inv.tilde(path), "lines": len(inv.read_text(path).splitlines())}
+        if via is not None:
+            item["imported_by"] = inv.tilde(via)
+        out.append(item)
     return out
 
 
@@ -236,6 +247,9 @@ def hook_checks(d: dict, path: Path, scope: str, where: str, share: str, root: P
             why_not.append("fails open: a crash or a timeout lets the action through")
         if script is not None and not script.is_file():
             why_not.append("its script is missing")
+        gap = sec.program_gap(h, root, plugin_root)
+        if gap:
+            why_not.append(gap)
         if os.name == "nt" and (event in BLOCKS or event in REPORTS) and sec.matcher_covers(matcher, "Bash") \
                 and not sec.matcher_covers(matcher, "PowerShell"):
             why_not.append(BASH_ONLY)
@@ -342,7 +356,7 @@ def main() -> int:
     if args.selected and args.project:
         ap.error("--selected and --project don't go together")
     if args.selected and not inv.load_selection():
-        print("ERROR: no saved pick. Run inventory.py --list, ask the user which projects to scan, then --select")
+        print(inv.no_pick_error())
         return 2
 
     rep = sec.Report()
@@ -351,6 +365,7 @@ def main() -> int:
     places = []
     for root in [None, *projects]:
         checks, hooks_off, unreadable = place_checks(rep, root, user_settings)
+        files = all_instruction_files(root)
         places.append({
             "place": "user" if root is None else inv.show(root),
             "label": "User level" if root is None else f"Project: {root.name}",
@@ -358,7 +373,8 @@ def main() -> int:
             "hooks_off": hooks_off,
             "unreadable": unreadable,
             "checks": checks,
-            "instructions": instruction_lines(root),
+            "instruction_files": file_entries(files),
+            "instructions": instruction_lines(files),
             "feedback": [] if root is None else feedback_memories(mem.get(inv.encode_project(str(root)))),
         })
 
@@ -377,8 +393,12 @@ def main() -> int:
         print("Checks:" if p["checks"] else "Checks: none")
         for c in p["checks"]:
             print(describe(c))
-        print("Instructions a program might check (keywords only; Claude decides):" if p["instructions"]
-              else "Instructions a program might check: none found")
+        print("Instruction files, to read in full: " + (", ".join(
+            f"{f['file']} ({f['lines']} line{'' if f['lines'] == 1 else 's'}"
+            + (f", imported by {f['imported_by']}" if f.get("imported_by") else "") + ")"
+            for f in p["instruction_files"]) or "none"))
+        print("Lines in them a program might check (keywords only, which miss some; Claude decides):"
+              if p["instructions"] else "Lines in them a program might check: none found by keywords")
         for i in p["instructions"]:
             via = f" (imported by {i['imported_by']})" if i.get("imported_by") else ""
             print(f"- {i['file']}:{i['line']}{via} [{', '.join(i['kinds'])}] {i['text']}")
