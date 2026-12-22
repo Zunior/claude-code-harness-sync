@@ -136,7 +136,7 @@ advanced practices that apply in one line, judged from their `INDEX.md` line, wi
 
 - **`advanced`:** a technique that changes how the user steers Claude and pays off mainly for people who use
   Claude Code a lot and can look after hooks or restructured instructions: a correction turned into a check, a
-  CLAUDE.md rebuilt as a map that points to rules, skills and docs, an evaluator with a written rubric.
+  linter that runs after each edit, a CLAUDE.md rebuilt as a map that points to rules, skills and docs.
 - **`baseline`** (leave the field out): everything else, and always what protects secrets and data, prevents
   lost work, or keeps the harness correct and tidy, and what someone who isn't a developer can accept with
   nothing new to learn. Security practices are never advanced.

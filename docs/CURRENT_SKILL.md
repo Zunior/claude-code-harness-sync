@@ -158,8 +158,11 @@ Steps (numbered as in `SKILL.md`):
    ("Apply this change"; a shared-skill row has its three ways) and a note box for how the user wants it done, and
    the report ends with a note for anything else and **Send my answers to Claude**. `report-answers.js`, inlined
    in the page, draws them; Send saves the answers in the page's own data (`db`, `answers/latest`, readable and
-   writable only by the owner and editors), or, where the page can't save, shows them as text to paste. A page
-   can't wake a local session, so the user types "sent" in the chat. The chat gets the link and one plain request:
+   writable only by the owner and editors), or, where the page can't save, shows them as text to paste. Since
+   2026-12-22 Send then posts one short comment to Claude on the page (its `comments` capability, which claude.ai asks
+   the user to allow the first time), and that wakes the session; the comment only delivers, and every approval stays
+   in the chat. Where no session can be reached, the page asks for "sent" in the chat, as before. The chat gets the
+   link and one plain request:
    tick and Send, or answer in the chat (numbers, "explain <n>", changes to a row, changes of the user's own).
    Without the Artifact tool, the same report goes to `~/.claude/harness-sync/reports/YYYY-MM-DD.md` instead,
    with `- [ ]` rows and a `Note:` line under each for the user to fill in.
@@ -318,7 +321,10 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
     open. Medium when a missing secret guard meets signs of secrets (secret files by name near the project root,
     secret findings, keys named like secrets, instructions about credentials), otherwise Low.
   - `guardrail-weak`, one per guard hook, Medium: it fails open (no `onFailure: block`), misses one of the two
-    shells on Windows, or its script is missing or not committed with the settings that run it.
+    shells on Windows, its script is missing or not committed with the settings that run it, or (since 2026-12-22)
+    the program that starts it isn't found on this computer. On Windows, a `python` or `python3` that leads to the
+    Microsoft Store's folder is reported as "may not start", for Claude to check with `--version`. The program is
+    looked up, never run.
 
   The output ends with what each place has. It never reads project files and never tests what a guard blocks.
   Based on OWASP's AI Agent Security and Secure Coding with AI cheat sheets and the OpenSSF Scorecard method.
@@ -469,9 +475,10 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 - `tier` (since 2026-12-18): `baseline`, the default, or `advanced`, for a technique that changes how the user
   steers Claude and pays off mainly for people who use Claude Code a lot. Security practices are never advanced,
   and a baseline practice can't require an advanced one (`check` enforces it). Changing a tier doesn't bump
-  `updated`. Advanced so far: `turn-repeated-corrections-into-checks` and `claude-md-as-a-map`. An older
-  `library.py` (0.4.1) checks, lists, indexes and syncs a library with `tier` without a problem (tried
-  2026-12-18 in a sandbox); an older skill simply proposes the advanced practices in every run, as before.
+  `updated`. Advanced so far: `turn-repeated-corrections-into-checks`, `claude-md-as-a-map` and
+  `format-and-lint-after-edits`. An older `library.py` (0.4.1) checks, lists, indexes and syncs a library with `tier`
+  without a problem (tried 2026-12-18 in a sandbox); an older skill simply proposes the advanced practices in every
+  run, as before.
 - **Bundles** are named sets of practices that work well together, complete under `requires`, and adopted
   member by member.
 - **Skill cards** (built 2026-12-09, `skill-cards/` in the library) point to whole skills others can install,
@@ -679,5 +686,19 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   a click opens and closes one, ticks and notes survive the closing, links to a row or a glossary term open the
   section around it, and Send stays visible. The first real report with it (an
   advanced run, 27 changes, the same day) was checked the same way at phone and desktop width; Send not yet.
+- 2026-12-22: the start check for guard hooks (FUTURE_SUGGESTIONS.md item 18), in `security.py` and section 5 of
+  `SECURITY_PATTERNS.md`, with tests in `tests/python/test_security.py`. Run read-only on the maintainer's machine:
+  the findings for four projects and the user level stayed the same, with no gap in any of their 12 hooks; a sample
+  guard on `python3` was reported, and `python3 --version` does fail there. Not tried on macOS or Linux.
+- 2026-12-22: the later ideas of FUTURE_SUGGESTIONS.md item 19 sorted, against the docs at 2.1.355. New advanced
+  practice `format-and-lint-after-edits`, which the map of instructions and checks also uses; a spending limit in
+  `scheduled-headless-run-least-privilege`, tried in one small headless run (it stopped with exit code 1). The
+  new practice's hook was tried in a throwaway project: Claude saw the reported line and fixed it, and a file type
+  the hook doesn't handle was skipped. Not tried yet: an advanced run that proposes it.
+- 2026-12-22: Send reaches the chat by itself (FUTURE_SUGGESTIONS.md item 20). `report-answers.js` was checked in a
+  local browser with a stand-in for claude.ai: the comment sent, a second Send in the same thread, no session, the
+  permission refused, no `comments`, and no `db`. Then once for real, on a private test page from a local VS Code
+  session: the notice came within half a minute, and the ticks read back as set. Not tried yet: a real report, a
+  terminal session, and a session that was resumed or idle for hours.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel button; a full run of either skill with the pick.

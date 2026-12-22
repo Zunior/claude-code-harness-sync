@@ -3,6 +3,17 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
+## Unreleased
+
+- harness-sync's security check now warns when a guard hook can't start because its program isn't on your computer,
+  and on Windows when `python` or `python3` may be only a shortcut to the Microsoft Store. It looks the program up
+  and never runs the guard.
+- The library has a new advanced practice: run the project's formatter and linter on each file Claude edits. The
+  practice for scheduled Claude jobs now also sets a spending limit.
+- harness-sync's report: Send now reaches the chat by itself, so you no longer type "sent". The first time, claude.ai
+  asks whether the page may comment as you. Claude still sums up your answers and asks in the chat before it changes
+  anything. When the session is closed or has been idle for hours, the page asks you to type "sent", as before.
+
 ## 0.6.1 — 2026-12-22
 
 - The checklist panel now opens in a terminal of any width when you start a skill with its command

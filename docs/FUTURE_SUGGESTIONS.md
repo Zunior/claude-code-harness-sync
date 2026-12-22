@@ -21,9 +21,9 @@ decided.
 | 14 | The checklist panel: open questions                         | any terminal width built 2026-12-22; more open |
 | 15 | A docs-only refresh                                         | idea                                           |
 | 16 | Skill cards from marketplaces: open points                  | idea; the install line built 2026-12-22        |
-| 18 | Guardrail coverage: next steps                              | idea; secret-file practice drafted (item 19)   |
-| 19 | Advanced practices: a tier, not a second skill              | built 2026-12-18                               |
-| 20 | Report answers that reach the chat by themselves            | idea: needs a way to wake a local session      |
+| 18 | Guardrail coverage: next steps                              | decided 2026-12-22: start check built          |
+| 19 | Advanced practices: a tier, not a second skill              | built 2026-12-18; one idea left (skill evals)  |
+| 20 | Report answers that reach the chat by themselves            | built 2026-12-22                               |
 | 21 | Secrets in one protected place: a notice in every report    | notice built 2026-12-14; file scan not chosen  |
 | 22 | Checks for this repository's own rules                      | built 2026-12-18                               |
 | 23 | Instructions and the checks behind them                     | built 2026-12-18                               |
@@ -316,19 +316,20 @@ in [CURRENT_SKILL.md](CURRENT_SKILL.md)).
 
 ## 18. Guardrail coverage: next steps
 
-Raised on 2026-12-12, with the guardrail coverage check (`security.py`, SECURITY_PATTERNS.md section 5). Not built:
+Raised on 2026-12-12, with the guardrail coverage check (`security.py`, SECURITY_PATTERNS.md section 5). Decided on
+2026-12-22:
 
-- **Commit scanning.** Whether harness-sync should also warn when a project has no secret scan before commits (a
-  git pre-commit hook, or a guard that scans staged files before `git commit`). Neither OWASP cheat sheet asks for
-  it, and a git hook lives outside the Claude harness. Open: is it in this plugin's scope?
-- **What a guard blocks.** The check judges guard hooks by their names. A next step could read a guard's script for
-  the patterns it blocks, or run its tests, and say what it misses (the Read tool, `printenv`, the project's own
-  secret names). Open: how deep is still "shallow".
-- **The library.** `block-credential-printing-hook` covers shell commands only. A practice for secret files
-  (`Read(...)` deny rules for `.env` and key files, which also stop `cat` of them in Bash) would give the
-  `guardrail-missing` fix a library form. Drafted on 2026-12-12 as `deny-secret-file-reads` (section 19). The docs
-  back the `cat` part only partly: in Bash, the rules cover the file commands Claude Code recognises, and other
-  commands can still read a denied file.
+- **Commit scanning: no warning.** Neither OWASP cheat sheet asks for a secret scan before commits, and a git hook
+  lives outside the Claude harness. The library offers it as a practice, `scan-staged-files-before-commit-hook`, and
+  an advanced run proposes that practice where an instruction asks for it and nothing checks it.
+- **What a guard blocks: not tested.** The check stays shallow: it judges guard hooks by their names and wiring, and
+  Claude opens the ones it can't place. It doesn't read a guard's patterns or run its tests.
+- **Whether a guard can start: built.** A guard whose program isn't on this computer looks present and never runs.
+  `guardrail-weak` now looks the program up, without running it, and on Windows also names a `python` or `python3`
+  that may be only a shortcut to the Microsoft Store.
+- **The library: built.** `deny-secret-file-reads` (section 19) covers secret files, next to
+  `block-credential-printing-hook` for shell commands. The docs back it only partly for `cat`: in Bash, the rules
+  cover the file commands Claude Code recognises, and other commands can still read a denied file.
 
 ## 19. Advanced practices: a tier, not a second skill
 
@@ -368,22 +369,33 @@ guidance). Built on 2026-12-18, at the user's request: "not everybody needs ever
   docs) and `deny-secret-file-reads` (baseline: the library form of section 18's `guardrail-missing` fix). The
   first two carry `tier: advanced` since 2026-12-18, with `updated` unchanged: the tier changes where a practice
   is proposed, not what it recommends.
-- **Candidates for later**, each to be checked against the docs first: turn and budget limits on headless runs,
-  PostToolUse checks (lint, typecheck) after edits, a progress file and feature list for long-running work, an
-  evaluator with a written rubric, eval suites for shared skills, and telemetry export without prompt content.
+- **Later ideas, sorted on 2026-12-22** against the docs at 2.1.355:
+  - Added: `format-and-lint-after-edits` (advanced), and a spending limit (`--max-budget-usd`) in
+    `scheduled-headless-run-least-privilege`, which already had the limit on turns.
+  - Still an idea: eval suites for shared skills. `claude plugin eval` runs them, and every run counts against the
+    user's plan. Try it on this plugin first, then decide whether it makes a practice.
+  - Dropped: a progress file and feature list for long work (the docs point to resuming a session, checkpoints and
+    `/goal` instead); an evaluator with a written rubric (`/goal` does it, and `read-only-verifier-agent` covers a
+    finished diff); telemetry export (prompts and tool content are left out by default, and it is platform work,
+    outside the scope above).
 
 ## 20. Report answers that reach the chat by themselves
 
-Since 2026-12-14 the report's Send saves the user's ticks and notes in the page's own data, and the user types "sent"
-in the chat so the skill reads them (CURRENT_SKILL.md, step 7). The user asked for Send to go back to the session's
-chat directly. That isn't possible now: a page can't start a turn in a local Claude Code session, and the artifacts
-server's `watch` wakes only cloud sessions, on comments.
+Since 2026-12-14 the report's Send saves the user's ticks and notes in the page's own data, and the user typed "sent"
+in the chat so the skill read them. The user asked for Send to go back to the session's chat directly. That wasn't
+possible then: a page couldn't start a turn in a local Claude Code session.
 
-- **When it could change.** A Claude Code feature that lets a page or a comment wake a local session, or harness-sync
-  running in a cloud session. Then the step 7 chat line drops "type 'sent'", and step 8 starts when the answers
-  arrive.
-- **Not chosen.** Polling the page's data from the session (no tool waits on it, and a loop would spend turns on
-  nothing), and sending the answers as a comment (a comment is a single text, with no tick per row).
+Built on 2026-12-22. Claude Code now watches the artifacts a session made and wakes it, a local one too, when a comment
+is sent to Claude, and a page may send such a comment itself (its `comments` capability). Send saves the answers as
+before, then sends one short comment without the answers in it: people who may read a page's comments may not read its
+data. The session reads the answers and goes on with step 8.
+
+- **Approval stays in the chat.** The page's code writes the comment, so it only delivers: the skill sums up and asks
+  before it changes anything.
+- **When it can't reach the session** (closed, idle for hours, the permission refused, no `comments` in this client),
+  the page asks for "sent" in the chat, as before.
+- **Not chosen.** Polling the page's data from the session (a loop would spend turns on nothing), and the answers as
+  the comment's text (no tick per row, and visible to everyone who can read the comments).
 
 ## 21. Secrets in one protected place: a notice in every report
 

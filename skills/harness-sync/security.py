@@ -8,8 +8,9 @@ into every session, and instructions that tell Claude to obey outside content.
 It also adds up what each project lets Claude do without asking: reading text others wrote, reaching private
 data, and sending data out or changing things. All three together is the "lethal trifecta" that Meta's Agents
 Rule of Two warns against. And it warns where no guard stops Claude from printing secrets, reading secret files or
-running commands that can't be undone, and where a guard is wired so it may not run (judged from settings and the
-names of hook scripts, never from project files: docs/SECURITY_PATTERNS.md, section 5).
+running commands that can't be undone, and where a guard is wired so it may not run or can't start on this
+computer (judged from settings, the names of hook scripts and a lookup of the program that starts them, never from
+project files: docs/SECURITY_PATTERNS.md, section 5).
 Installed plugins from catalogs other than the company's (team_marketplaces in config.json) and Anthropic's are
 checked too, each version once (inventory.py --record saves the versions checked), and only in what runs: hooks,
 MCP and LSP servers, monitors, bin/ files, and skills and commands with their scripts; bundled code is not read.
@@ -32,6 +33,7 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import sys
 from bisect import bisect_left
 from datetime import datetime
@@ -242,10 +244,11 @@ CHECKS: dict[str, tuple[str, str, str]] = {
         "A guard is there, but it may not run or may not see every call. Without `onFailure: block` a hook that "
         "crashes, times out or can't start lets the call through; on Windows a guard on one shell misses commands "
         "run in the other; a hook whose script is missing, or not committed with the settings that run it, can't "
-        "start.",
+        "start, and neither can one whose program (such as `python3`) isn't on this computer.",
         "Give the hook `\"onFailure\": \"block\"` (library practice guard-hooks-fail-closed), match both shells with "
-        "`Bash|PowerShell`, and commit the script together with the settings that run it. Run the hook's tests "
-        "after the change."),
+        "`Bash|PowerShell`, and commit the script together with the settings that run it. When its program isn't "
+        "found, install it, or name the one this computer has (on Windows often `python`, not `python3`). Run the "
+        "hook's tests after the change."),
     # Installed plugins: the fix of every finding in a plugin is PLUGIN_FIX, since a plugin can't be edited.
     "plugin-download-run": (
         "LLM: Supply Chain; Agentic: ASI04 Agentic Supply Chain Vulnerabilities, ASI05 Unexpected Code Execution "
@@ -1196,6 +1199,13 @@ UNDO_RULE = re.compile(r"(?i)^(?:bash|powershell)\(\s*(?:sudo\s+)?(?:rm\b|remove
                        r"mkfs|git\s+(?:push|reset|clean|restore|branch\s+-D|checkout\s+(?:--\s+)?\.))")
 SCRIPT_EXT = r"\.(?:py|sh|bash|ps1|psm1|js|mjs|cjs|ts|rb|pl|bat|cmd)"
 SCRIPT_REF = re.compile(rf"\"([^\"]+?{SCRIPT_EXT})\"|'([^']+?{SCRIPT_EXT})'|([^\s\"']+?{SCRIPT_EXT})(?![\w.])", re.I)
+# What can stand before the program in a hook's command line, and words the shell runs itself.
+BEFORE_PROGRAM = re.compile(r"(?:\s+|(?:if|then|else|do|!|exec|command|env|nohup|time)\s+|"
+                            r"\w+=(?:\"[^\"]*\"|'[^']*'|[^\s\"']*)\s+)*")
+SHELL_WORDS = {"alias", "case", "cd", "echo", "eval", "exit", "export", "false", "for", "function", "local", "printf",
+               "read", "return", "set", "shift", "source", "test", "trap", "true", "type", "umask", "unset", "until",
+               "while"}
+STORE_PYTHON = re.compile(r"(?i)[\\/]microsoft[\\/]windowsapps[\\/]python[\d.]*\.exe$")
 # Signs that a place handles secrets: file names near the top of a project (never read), and instruction text.
 SECRET_FILE = re.compile(r"(?i)^(?:\.env(?:\.(?!example|sample|template|dist|default|tpl)[\w.-]+)?|.+\.(?:pem|key|pfx|"
                          r"p12|jks|keystore|kdbx)|credentials[\w.-]*\.json|secrets?\.(?:json|ya?ml|toml|env|properties|"
@@ -1228,7 +1238,11 @@ def hook_script(cmd: str, root: Path | None, plugin_root: Path | None) -> tuple[
     if not m:
         return inv.shorten(redact(cmd), 50), None
     ref = next(g for g in m.groups() if g)
-    name = re.split(r"[\\/]", ref)[-1]
+    return re.split(r"[\\/]", ref)[-1], hook_path(ref, root, plugin_root)
+
+
+def hook_path(ref: str, root: Path | None, plugin_root: Path | None) -> Path | None:
+    """The file a path in a hook command means, or None when it can't be resolved here."""
     for var, val in (("CLAUDE_PROJECT_DIR", root), ("CLAUDE_PLUGIN_ROOT", plugin_root)):
         if val is not None:
             ref = re.sub(rf"\$\{{{var}\}}|\${var}\b|%{var}%|\$env:{var}\b",
@@ -1236,13 +1250,68 @@ def hook_script(cmd: str, root: Path | None, plugin_root: Path | None) -> tuple[
     if ref.startswith("~"):
         ref = str(inv.HOME).replace("\\", "/") + ref[1:]
     if "$" in ref or "%" in ref:
-        return name, None
+        return None
     p = Path(ref)
     if not p.is_absolute():
         if root is None:
-            return name, None
+            return None
         p = root / p
-    return name, p
+    return p
+
+
+def git_bash_dirs() -> list[str]:
+    """On Windows, the folders Git Bash puts before PATH: hooks run in Git Bash when Git is installed."""
+    if os.name != "nt":
+        return []
+    known = [Path(x) for x in (os.environ.get("CLAUDE_CODE_GIT_BASH_PATH"), shutil.which("git")) if x]
+    for top in [d for p in known for d in p.parents] + [Path(os.environ.get("ProgramFiles") or "") / "Git"]:
+        if (top / "usr" / "bin" / "bash.exe").is_file():
+            return [str(top / "mingw64" / "bin"), str(top / "usr" / "bin")]
+    return []
+
+
+def program_gap(h: dict, root: Path | None, plugin_root: Path | None) -> str | None:
+    """Why the program that starts a command hook may not start on this computer, or None. It looks the program up
+    and never runs anything. A command it can't read for sure (a variable, a PowerShell cmdlet) gets None."""
+    cmd = h.get("command")
+    if (h.get("type") or "command") != "command" or not isinstance(cmd, str):
+        return None
+    git_dirs = git_bash_dirs()
+    if isinstance(h.get("args"), list):  # started without a shell: `command` is the program and nothing else
+        word, git_dirs = cmd.strip(), []
+    else:
+        if h.get("shell") == "powershell" or (os.name == "nt" and not git_dirs):
+            git_dirs = []
+            if not SCRIPT_REF.search(cmd):  # may start with a cmdlet
+                return None
+        m = SCRIPT_REF.search(cmd)
+        # The program is the first word of the part of the line that holds the script.
+        part = re.split(r"[;|&(\n]", cmd[:m.start()])[-1] if m else re.split(r"[;|&(\n]", cmd)[0] + " "
+        first = re.match(r"(?:\"([^\"]+)\"|'([^']+)'|([^\s\"']+))\s", part[BEFORE_PROGRAM.match(part).end():])
+        if not first:  # the script is started directly
+            return None
+        word = next(g for g in first.groups() if g)
+    if re.search(SCRIPT_EXT + "$", word, re.I):  # a missing script has its own reason
+        return None
+    if re.search(r"[\\/]", word):
+        if os.name == "nt" and word.startswith("/"):  # Git Bash's own form: /c/... is C:/..., others are in its folder
+            if not re.match(r"/[A-Za-z]/", word):
+                return None
+            word = f"{word[1]}:{word[2:]}"
+        p = hook_path(word, root, plugin_root)
+        if p is None or p.is_file() or (os.name == "nt" and p.with_name(p.name + ".exe").is_file()):
+            return None
+        return f"its program {inv.tilde(p)} isn't there, so the guard can't start"
+    if word in SHELL_WORDS or not re.fullmatch(r"\w[\w.+-]*", word):
+        return None
+    found = shutil.which(word, path=os.pathsep.join([*git_dirs, os.environ.get("PATH", "")]))
+    if found is None:
+        return f"its program `{word}` isn't found on this computer, so the guard can't start"
+    if os.name == "nt" and STORE_PYTHON.search(found):
+        return (f"its program `{word}` may not start: on this computer the name leads to the Microsoft Store's folder, "
+                f"where it is often only a shortcut to the Store (`{word} --version` shows a version when Python is "
+                "really there)")
+    return None
 
 
 def load_settings(p: Path) -> dict:
@@ -1279,7 +1348,7 @@ def guards_in(d: dict, path: Path, scope: str, root: Path | None, plugin_root: P
         guards.append({"kinds": kinds, "name": name, "where": where, "hook": True, "file": path, "scope": scope,
                        "line": json_line(path, "hooks", event, *at) or line_of(path, name), "shells": shells,
                        "fails_open": htype in ("command", "http", "mcp_tool") and h.get("onFailure") != "block",
-                       "script": script})
+                       "script": script, "program": program_gap(h, root, plugin_root)})
     perms = d.get("permissions") if isinstance(d.get("permissions"), dict) else {}
     for key in ("deny", "ask"):
         rules = perms.get(key) if isinstance(perms.get(key), list) else []
@@ -1523,6 +1592,9 @@ def check_guardrails(rep: Report, projects: list[Path]) -> list[dict]:
                   and rep.sharing(g["file"]) != "local" and rep.sharing(sp) == "local"):
                 reasons.append("its settings file is committed but its script isn't: for teammates the hook can't "
                                "start")
+                cwes.append(GUARD_CWE["fails"])
+            if g["program"]:
+                reasons.append(g["program"])
                 cwes.append(GUARD_CWE["fails"])
             if reasons:
                 kinds = ", ".join(GUARDS[k] for k in GUARDS if k in g["kinds"])

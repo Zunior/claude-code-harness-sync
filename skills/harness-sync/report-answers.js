@@ -8,9 +8,10 @@
    <section id="answers"></section>. This script adds a tick box (shared-skill rows: three ways) and a note box to
    each row, a "tick all" button to each group and to part 2, and the closing section: a note for anything else,
    Tick all (part 1 only, when there is a part 2), Untick all and Send. Each answer row says its tier. Send saves
-   the answers in the page's db at answers/latest, where Claude reads them; where the page can't save (no db), it
-   opens the same answers as text to copy into the chat. An unsent draft is kept in this browser only. Every value
-   is set as text, never as markup. */
+   the answers in the page's db at answers/latest, where Claude reads them, and sends Claude one short comment on the
+   page, which wakes the session that made it; where no comment can be sent, it asks the person to type "sent" in the
+   chat. Where the page can't save (no db), it opens the same answers as text to copy into the chat. An unsent draft
+   is kept in this browser only. Every value is set as text, never as markup. */
 {
   const DOC = 'answers/latest'
   const WAYS = [['use', 'Use the shared skill'], ['add', "Add what's missing to mine"], ['keep', 'Keep mine']]
@@ -176,13 +177,34 @@
   if (draft) fill(draft)
   changed(false)
 
-  const dbReady = (async () => {
+  const ready = name => (async () => {
     try {
-      return (await window.claude?.use?.('db')) || null
+      return (await window.claude?.use?.(name)) || null
     } catch {
       return null
     }
   })()
+  const dbReady = ready('db')
+  const commentsReady = ready('comments')
+
+  // After the answers are saved, one short comment sent to Claude wakes the session that made the report. It holds
+  // no answers: people who may read the page's comments may not read its data. True when the comment was posted.
+  let threadId = null
+  async function tellClaude() {
+    try {
+      const comments = await later(commentsReady, 3000)
+      if (!comments || (await later(comments.canSendToClaude(), 5000)) !== 'available') return false
+      const text = 'I sent my answers. They are saved in this page.'
+      const target = threadId ? { threadId, text } : { anchor: await later(comments.anchorFor(send), 5000), text }
+      status.textContent = 'Saved. Telling Claude… If claude.ai asks whether this page may comment as you, allow it.'
+      // The first time, claude.ai asks the person; the call waits for their answer.
+      const posted = await later(comments.sendToClaude(target), 120000)
+      if (posted) threadId = posted.threadId
+      return !!posted
+    } catch {
+      return false
+    }
+  }
 
   // What was sent last time comes back, unless this browser holds a newer draft or the person has started.
   later(dbReady, 10000).then(async db => {
@@ -208,11 +230,14 @@
       const db = await later(dbReady, 15000)
       if (!db) throw new Error('no db')
       await db.doc(DOC).set(a)
-      status.textContent = `Sent at ${new Date(a.submittedAt).toLocaleTimeString()}. Go back to the chat with Claude and type: sent`
       try {
         localStorage.removeItem(draftKey)
       } catch {}
       draft = null
+      const at = new Date(a.submittedAt).toLocaleTimeString()
+      status.textContent = (await tellClaude())
+        ? `Sent at ${at}. Claude answers in the chat. If nothing happens there within a minute, type: sent`
+        : `Saved at ${at}. Go back to the chat with Claude and type: sent`
     } catch {
       copyBox.open = true
       status.textContent = "This page couldn't send them. Copy your answers below and paste them into the chat with Claude."

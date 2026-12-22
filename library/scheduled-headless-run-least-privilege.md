@@ -3,7 +3,7 @@ id: scheduled-headless-run-least-privilege
 title: Run scheduled Claude jobs headless, with only the tools the job needs
 category: workflow
 level: either
-mechanism: an OS scheduler (Task Scheduler, cron, launchd) running a wrapper script that calls claude -p with --permission-mode dontAsk, --allowedTools, --strict-mcp-config, --max-turns and --append-system-prompt-file
+mechanism: an OS scheduler (Task Scheduler, cron, launchd) running a wrapper script that calls claude -p with --permission-mode dontAsk, --allowedTools, --strict-mcp-config, --max-turns, --max-budget-usd and --append-system-prompt-file
 applies-when: the user runs, or wants, a recurring unattended Claude Code job on their own machine (a scheduled task or cron entry that calls claude -p), or a project set to dontAsk mode so that background subagents run a skill unattended
 sources:
   - https://code.claude.com/docs/en/headless
@@ -13,9 +13,9 @@ sources:
   - https://code.claude.com/docs/en/changelog
   - harvested from a user harness (2026-12-09)
   - https://code.claude.com/docs/en/settings-reference#permissions-denyinsteadofprompting
-verified-against: 2.1.346
-verified-on: 2026-12-13
-updated: 2026-12-13
+verified-against: 2.1.355
+verified-on: 2026-12-22
+updated: 2026-12-22
 status: current
 related:
   - rule-of-two-permissions
@@ -38,13 +38,16 @@ new, and a script that delivers the result needs no sending tool in Claude's han
   Claude; keep a copy of the output; deliver it from the script (mail, file share, chat webhook); on failure, put the
   marker back so the next run retries; append one line per run to a log.
 - Call: `claude -p "<prompt or /<skill> <args>>" --permission-mode dontAsk --allowedTools "<rule>" "<rule>"
-  --strict-mcp-config --max-turns <n> --append-system-prompt-file <delivery-notes.md>`.
+  --strict-mcp-config --max-turns <n> --max-budget-usd <amount> --append-system-prompt-file <delivery-notes.md>`.
   - `dontAsk` denies every call that would otherwise prompt; read-only actions and allowed calls still run.
   - `--strict-mcp-config` without `--mcp-config` skips the servers from `.mcp.json`, `~/.claude.json` and plugins;
     pass `--mcp-config <file>` for the one server the job needs.
   - Allow rules: the command and its fixed words first, the `*` only after them (`Bash(<command> <subcommand> *)`,
     `WebFetch(domain:<host>)`).
   - `--max-turns` caps a run that goes in circles; the exit code is 0 on success, non-zero on failure.
+  - `--max-budget-usd` stops the run once its estimated spend reaches the amount. Set it well above what a normal
+    run costs: it is a safety net for the day something goes wrong. Tested on 2.1.355: it also stops a run on a
+    subscription login, with exit code 1 and "Reached maximum budget".
 - Secrets the script needs (an SMTP app password, a webhook token) live in the OS credential store (Windows
   Credential Manager, macOS Keychain, libsecret). The script reads them; Claude never sees them.
 - Keep the run's stderr: settings warnings, denied calls and a sign-in about to end show up there.
@@ -69,6 +72,8 @@ new, and a script that delivers the result needs no sending tool in Claude's han
   `claude setup-token` makes a long-lived token meant for unattended jobs.
 - Whether claude.ai connectors load in a `-p` run with `--strict-mcp-config` is not documented: if it matters,
   leave their tools out of the allow list, so `dontAsk` denies them.
+- The budget is an estimate made on the machine, and it is checked after a call: a run can pass it, and the bill can
+  differ.
 - A run that waits on background work stops after 10 minutes without activity
   (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` changes the limit).
 - A delete rule for a work folder (`Remove-Item -Recurse -Force "<temp folder>/<job>/*`) also matches a path that

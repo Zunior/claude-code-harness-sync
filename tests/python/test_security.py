@@ -409,9 +409,10 @@ class SecretSeverity(SecurityCase):
 
 # ---------- guardrail coverage ----------
 
-def guard_hook(script: str, matcher: str = "Bash|PowerShell", block: bool = True) -> dict:
+def guard_hook(script: str, matcher: str = "Bash|PowerShell", block: bool = True,
+               program: str = f'"{Path(sys.executable).as_posix()}"') -> dict:
     """A PreToolUse hook group that runs a script in the project's .claude/hooks/ folder."""
-    hook = {"type": "command", "command": f'python "${{CLAUDE_PROJECT_DIR}}/.claude/hooks/{script}"'}
+    hook = {"type": "command", "command": f'{program} "${{CLAUDE_PROJECT_DIR}}/.claude/hooks/{script}"'}
     if block:
         hook["onFailure"] = "block"
     return {"matcher": matcher, "hooks": [hook]}
@@ -496,6 +497,92 @@ class Guardrails(SecurityCase):
             self.assertIn("CWE-424", f["cwe"])
         else:
             self.assertNotIn("misses the", f["what"])
+
+    def fake_program(self, folder: Path, name: str) -> Path:
+        """An empty file that a PATH lookup takes for the program `name`. Nothing runs it."""
+        p = self.sb.write(folder / (name + (".exe" if os.name == "nt" else "")), "")
+        p.chmod(0o755)
+        return p
+
+    def test_guardrail_weak_for_a_guard_whose_program_is_not_on_this_computer(self):
+        files = {".claude/hooks/block_secret_output.py": "import sys\nsys.exit(0)\n"}
+        gone = self.sb.project("gone", {**files, ".claude/settings.json": json.dumps({"hooks": {"PreToolUse": [
+            guard_hook("block_secret_output.py", program="no-such-python-here")]}})})
+        found = self.sb.project("found", {**files, ".claude/settings.json": json.dumps({"hooks": {"PreToolUse": [
+            guard_hook("block_secret_output.py")]}})})
+        _, findings = self.scan()
+
+        [f] = self.only(findings, "guardrail-weak", level_of(gone))
+        self.assertEqual(f["severity"], "medium")
+        self.assertIn("its program `no-such-python-here` isn't found on this computer, so the guard can't start",
+                      f["what"])
+        self.assertNotIn("fails open", f["what"])
+        self.assertEqual(f["cwe"], "CWE-636 Not Failing Securely")
+        self.assertEqual(self.only(findings, "guardrail-weak", level_of(found)), [], self.describe(findings))
+
+    def test_the_program_is_read_from_the_hook_command(self):
+        """PATH holds only `python` here (and on Windows a Git with its own bash)."""
+        bin_dir, root = self.sb.root / "bin", self.sb.project("p")
+        python = self.fake_program(bin_dir, "python").as_posix()
+        git = self.sb.root / "Git"
+        if os.name == "nt":
+            self.fake_program(git / "cmd", "git")
+            self.fake_program(git / "usr" / "bin", "bash")
+        else:
+            self.fake_program(bin_dir, "bash")
+        self.sb.env["PATH"] = os.pathsep.join([str(bin_dir), str(git / "cmd")])
+        script = '"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py"'
+        starts = [
+            f"python {script}", f'"{python}" {script}', f"bash {script}", f"FOO='a b' python {script}",
+            f'cd "$CLAUDE_PROJECT_DIR" && python {script}', f"cat | python {script} || exit 2",
+            "python -c 'import sys; sys.exit(0)'",
+        ]
+        unsure = [  # nothing to look up, or nothing that can be read for sure
+            script, '"$CLAUDE_PROJECT_DIR"/.claude/hooks/guard.sh', f"$PYTHON {script}",
+            f'"$HOME/venv/python" {script}', f"[ -f {script} ] && nothere {script}", "exit 2", "",
+            ".claude/hooks/guard.sh --strict",
+        ]
+        gaps = {
+            f"nothere {script}": "`nothere` isn't found", f"exec nothere {script}": "`nothere` isn't found",
+            f"FOO=1 nothere {script}": "`nothere` isn't found", f"if nothere {script}; then exit 2; fi": "`nothere`",
+            f'cd "$CLAUDE_PROJECT_DIR" && nothere {script}': "`nothere` isn't found",
+            "nothere -r .tool_input.command | grep -q secret": "`nothere` isn't found",
+            f'"$CLAUDE_PROJECT_DIR/venv/python" {script}': "/projects/p/venv/python isn't there",
+            f"~/venv/python {script}": "venv/python isn't there",
+        }
+        with self.sb.import_script(SECURITY) as sec:
+            for command in starts + unsure:
+                with self.subTest(command=command):
+                    self.assertIsNone(sec.program_gap({"command": command}, root, None))
+            for command, text in gaps.items():
+                with self.subTest(command=command):
+                    self.assertIn(text, sec.program_gap({"command": command}, root, None) or "")
+            # With `args` there is no shell: `command` is the program alone, spaces and all.
+            for command, gap in ((python, False), ("python", False), ("nothere", True), (f"{python} x", True)):
+                with self.subTest(command=command, args=True):
+                    self.assertEqual(sec.program_gap({"command": command, "args": ["guard.py"]}, root, None)
+                                     is not None, gap)
+            for hook in ({"type": "prompt", "prompt": "nothere guard.py"}, {"type": "http", "url": "https://x.invalid"},
+                         {"command": "Get-Secret -Check", "shell": "powershell"}):
+                with self.subTest(hook=hook):
+                    self.assertIsNone(sec.program_gap(hook, root, None))
+
+    @unittest.skipUnless(os.name == "nt", "the Microsoft Store's folder exists on Windows only")
+    def test_a_python_in_the_microsoft_store_folder_may_not_start(self):
+        store = self.sb.home / "AppData" / "Local" / "Microsoft" / "WindowsApps"
+        self.fake_program(store, "python3")
+        hook = {"command": 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py"'}
+        root = self.sb.project("p")
+        self.sb.env["PATH"] = str(store)
+        with self.sb.import_script(SECURITY) as sec:
+            gap = sec.program_gap(hook, root, None)
+            self.assertIn("its program `python3` may not start", gap)
+            self.assertIn("`python3 --version`", gap)
+        # A real Python earlier on PATH wins.
+        self.fake_program(self.sb.root / "bin", "python3")
+        self.sb.env["PATH"] = os.pathsep.join([str(self.sb.root / "bin"), str(store)])
+        with self.sb.import_script(SECURITY) as sec:
+            self.assertIsNone(sec.program_gap(hook, root, None))
 
 
 # ---------- Rule of Two ----------

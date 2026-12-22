@@ -363,8 +363,14 @@ output. Claude opens it during the review and drops or narrows the finding when 
 | Misses a shell: on Windows, a guard matched to `Bash` only or `PowerShell` only                              | Claude uses both shells on Windows, and the other one passes unchecked                               |
 | Its script isn't there: the command points to a file that doesn't exist                                      | the guard never runs or, with `"onFailure": "block"`, blocks every call it matches                   |
 | Teammates get the wiring without the script: the settings file is committed and the script isn't             | for everyone else the hook can't start                                                               |
+| Its program isn't there: the command starts with `python3`, `node` or another program this computer doesn't have | the guard can't start, with the same effect as a missing script                                     |
+| Its program may be the Microsoft Store's shortcut: on Windows, `python` or `python3` leads to the `Microsoft\WindowsApps` folder | without a Python from the Store, the shortcut ends with an error and starts nothing. A real one looks the same there, so Claude checks with `--version` |
 | Not shared: in a repository pushed to a remote, the guard is only in personal settings (the user level, `settings.local.json`, a user-scope plugin) | it protects only you, and teammates who open the repository get no guard. Reported inside the place's `guardrail-missing` finding |
 | Asked but not enforced: the instructions say never to print credentials, and no guard backs it               | added to the place's `guardrail-missing` finding: text can't stop a command                           |
+
+The program is only looked up, never run: on PATH as the check sees it and, on Windows, in Git Bash's own folders
+first, because hooks run in Git Bash when Git is installed. A command the script can't read for sure (a variable as
+the program, a PowerShell cmdlet) is left out, not reported.
 
 ### Severity
 
@@ -373,8 +379,8 @@ As in Scorecard, each gap has a fixed level, raised by signs that a place handle
 - **Printing secrets or reading secret files missing:** Medium when the place shows signs of secrets, Low
   otherwise.
 - **Commands that can't be undone missing:** Low.
-- **A weak guard** (fails open, misses a shell, its script missing or not committed): Medium. A guard that looks
-  present but may not run is worse than a known gap.
+- **A weak guard** (fails open, misses a shell, its script missing or not committed, its program not found): Medium.
+  A guard that looks present but may not run is worse than a known gap.
 - **Not shared:** Low.
 
 Signs that a place handles secrets, all taken from names or harness text:
@@ -399,7 +405,7 @@ mapping and asks for a more specific entry. So each finding carries the entries 
 | printing secrets                             | CWE-532 Insertion of Sensitive Information into Log File (the conversation works as a log) |
 | reading secret files                         | CWE-200 Exposure of Sensitive Information to an Unauthorized Actor                        |
 | commands that can't be undone                | CWE-356 Missing User Interaction for Potentially Unsafe Action                            |
-| fails open, script missing or not committed  | CWE-636 Not Failing Securely                                                              |
+| fails open, script missing or not committed, program not found | CWE-636 Not Failing Securely                                            |
 | misses a shell                               | CWE-424 Improper Protection of Alternate Path                                             |
 
 CWE 5.0 renamed CWE-636 on 2026-10-28. Its old name was "Not Failing Securely ('Failing Open')".
@@ -411,8 +417,10 @@ and ASI03 Identity and Privilege Abuse.
 
 - What a guard really blocks: its patterns, whether they know the project's own secret names and tools, and
   whether its tests pass.
+- Whether a guard's program starts on teammates' computers: only this one is looked at.
 - Commit scanning: a git pre-commit hook or a guard that scans staged files before `git commit`. Neither cheat sheet
-  asks for it, and a git hook lives outside the Claude harness.
+  asks for it, and a git hook lives outside the Claude harness. The library offers it as a practice of its own,
+  `scan-staged-files-before-commit-hook`.
 - Commands Claude runs in other repositories, and file types a project's own scanner skips.
 - Plugin hook modules (`modules` in a plugin's `hooks.json`): a script can't see what they refuse.
 - Guards that live outside Claude Code (a secrets manager that never writes files, an endpoint agent).

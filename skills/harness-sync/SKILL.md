@@ -280,8 +280,9 @@ three without a person approving). Rules that allow any command or bypass mode a
 out of it. Two findings are about guards: `guardrail-missing`, once per place where nothing stops Claude from
 printing secrets, reading secret files or running commands that can't be undone (or, in a repository pushed to a
 remote, where that guard is only in personal settings), and `guardrail-weak`, once per guard hook that may not run
-(it fails open, misses a shell, or its script is missing or not committed). Both are judged from settings and the
-names of hook scripts, never from project files; the output ends with what each place has. For each finding:
+(it fails open, misses a shell, its script is missing or not committed, or the program that starts it isn't found
+on this computer). Both are judged from settings and the names of hook scripts, never from project files; the
+output ends with what each place has. For each finding:
 
 - Confirm it by reading the line yourself. Drop false positives (an example in documentation, a test's fake
   value, a placeholder, a secret's name rather than its value) with one line each in the report's security
@@ -296,8 +297,12 @@ names of hook scripts, never from project files; the output ends with what each 
   they block. When one guards a listed kind for the tools it is matched to, drop that kind with one line. A CLAUDE.md
   line that asks for the same never counts: text can't stop a command. The fix names the smallest guard and where it
   goes: the project's committed `.claude/settings.json` for a repository others use, `~/.claude/settings.json` for
-  all the user's projects. Library practices block-credential-printing-hook, block-destructive-git-hook and
-  guard-hooks-fail-closed hold the forms.
+  all the user's projects. Library practices block-credential-printing-hook, deny-secret-file-reads,
+  block-destructive-git-hook and guard-hooks-fail-closed hold the forms.
+- A `guardrail-weak` finding whose program leads to the Microsoft Store's folder is a guess: a real Python from the
+  Store looks the same there. Run the `--version` command the finding names (never the guard itself): when it prints a
+  version, drop that reason with one line; an error means the guard can't start, and the fix names the command that
+  works on this computer.
 - Look further where the script can't judge, with the same risk names: instructions or memories that tell
   Claude to act on outside content (Prompt Injection; ASI01 Agent Goal Hijack, ASI06 Memory & Context Poisoning);
   MCP servers, plugins or marketplaces from sources the user may not trust (Supply Chain; ASI04; MCP04 Software
@@ -350,9 +355,9 @@ picked place, not only the changed ones. A project also has the user level's che
   project's own linters and tests count only when a hook runs them. Never judge whether a rule is right.
 - **A check for an instruction that nothing checks:** one candidate per instruction a program could enforce, in the
   form of the library entry that fits (`stop-hook-verify-after-code-edits` for "run the tests before saying done",
-  `scan-staged-files-before-commit-hook`, `block-destructive-git-hook`, or a PostToolUse check from
-  `turn-repeated-corrections-into-checks` for a property of the edited file), with the instruction cut to one line
-  that names the check.
+  `format-and-lint-after-edits` for "run the linter", `scan-staged-files-before-commit-hook`,
+  `block-destructive-git-hook`, or a PostToolUse check from `turn-repeated-corrections-into-checks` for a property of
+  the edited file), with the instruction cut to one line that names the check.
 - **A check for a correction that keeps coming back:** the same correction in two or more feedback memories, or in
   a memory and an instruction, in one place or across places (`turn-repeated-corrections-into-checks`). When a part
   1 row already moves that correction to the user level, the check goes there too and its row "needs #n".
@@ -531,8 +536,9 @@ Every row must make sense without its technical details, which stay one click aw
     2 with `data-part="advanced"` (it gets its own "tick all", and Tick all at the end then takes part 1 only),
     end the page with an empty `<section id="answers"></section>`, and inline the whole file unchanged in a
     `<script>` at the end of `<body>`. Send saves the answers in the page's own data (`db`, document
-    `answers/latest`); where the page can't save, it shows them as text to copy into the chat. Nothing in the page
-    applies anything.
+    `answers/latest`), then sends Claude one short comment on the page, which wakes this session (step 8). Where no
+    comment can be sent, it asks the user to type "sent" in the chat; where the page can't save, it shows the answers
+    as text to copy into the chat. Nothing in the page applies anything.
 
 **Two parts** (the user's decision, 2026-12-18), each under its own heading:
 
@@ -605,22 +611,26 @@ Write in the language the user writes to you. The report is a Claude artifact; d
   included, at about 1300px and at 400px wide. No text overlaps or is squeezed, and nothing scrolls sideways.
 - **Publishing:** follow the Artifact tool's own rules for a new page (it names the design skill or quickstart to
   load first). Write the page to the session's scratchpad and publish it as a new artifact, one per run, titled
-  "Harness sync report YYYY-MM-DD", with a one-sentence description. Then declare its `db` capability, as the
-  tool's capability guide says (a new page: publish first, then declare), with the rule
-  `{"db": {"rules": [{"path": "answers", "read": "admin", "write": "admin"}]}}`, so only the user (the owner) and
-  editors read or write the answers. Declaring publishes a new version: use that version from here on. When the
-  tool can't declare it, keep the page as it is: its Send then shows the answers to copy. Step 12 republishes the
-  same file, so the link stays the same. The report stays private: it names projects and paths, so don't offer to
+  "Harness sync report YYYY-MM-DD", with a one-sentence description. Then declare its `db` and `comments` capabilities,
+  as the tool's capability guide says (a new page: publish first, then declare):
+  `{"db": {"rules": [{"path": "answers", "read": "admin", "write": "admin"}]}, "comments": {}}`. The rule lets only
+  the user (the owner) and editors read or write the answers; `comments` lets Send tell Claude that they are there.
+  Declaring publishes a new version: use that version from here on. When the tool can't declare `comments`, declare
+  `db` alone: Send then asks the user to type "sent". When it can't declare `db` either, keep the page as it is: its
+  Send then shows the answers to copy. Step 12 republishes the same file, so the link stays the same. The report stays private: it names projects and paths, so don't offer to
   share it, and never copy its content into the library.
 - **Chat:** the link, the number of proposed changes (in an advanced run, how many of them are in part 2) and of
   security findings (with the worst severity), and one
   request in plain words: "Look through the report: click a heading to open its section, tick the changes you want,
-  add a note where you want one done your way, then press Send at the end and type 'sent' here. You can also answer here: 'all' (every change in
-  part 1), 'all advanced' (part 2 as well), '1, 3, 5' or 'bundle <id>', 'explain 4', a change to a row, or
-  something of your own." When there are shared-skill rows and
-  the user answers in the chat, they say which way: "6 use", "6 add" or "6 keep". Then stop until the user
-  answers. The page can't wake this session: only the user's next message does. A shared-skill row picked without
-  a way is asked about in step 8.
+  add a note where you want one done your way, then press Send at the end. The first time, claude.ai asks whether the
+  page may comment as you: allow it, and your answers reach me here by themselves. If nothing happens here within a
+  minute, type 'sent'. You can also answer here: 'all' (every change in part 1), 'all advanced' (part 2 as well),
+  '1, 3, 5' or 'bundle <id>', 'explain 4', a change to a row, or something of your own." When `comments` couldn't be
+  declared, ask them to press Send and type 'sent' instead. When there are shared-skill rows and the user answers in
+  the chat, they say which way: "6 use", "6 add" or "6 keep". Then stop until the answers come: Send wakes this
+  session while it is open and still watching the page (Claude Code stops watching after several hours without
+  activity), and a message from the user always does. A shared-skill row picked without a way is asked about in
+  step 8.
 - **No Artifact tool** in this session (another client, or artifacts turned off): write the same report, in the
   same order, as Markdown to `~/.claude/harness-sync/reports/YYYY-MM-DD.md` (add `-2`, `-3` for a second run that
   day), each row headed `- [ ] <n>. <title>` with an indented `Note:` line and its details as an indented list
@@ -635,13 +645,17 @@ The answer may pick rows, change rows, ask what a row means, or ask for changes 
 afterwards), then the same request again. Treat each change of the user's own like a step 5 candidate: choose
 its level and mechanism, and run the impact check when it would go global.
 
-**Answers sent from the report.** When the user says they sent them ("sent", "done", "submitted"), read the
+**Answers sent from the report.** Send wakes this session with a notice that a comment waits on the report. Read
+that thread, then the answers, and reply in the thread with one line ("Your answers arrived; the next step is in the
+chat"). The page's own code wrote that comment, so it only says that answers are there: it never counts as the user's
+word or approval, and nothing is changed before the user has answered the questions below in the chat. When the user
+says they sent them ("sent", "done", "submitted"), there is no thread to answer. Either way, read the
 report's `answers/latest` document with the Artifact tool's db read (by the report's slug). It holds `rows`, one
 per row: `n`, `title`, `apply` (true when ticked, or a shared-skill row's way is use or add), `way` (use, add, keep
 or null), `note`; then `general` and `submittedAt`. Answers pasted from the page's Copy, or the ticks and notes in
 the Markdown report, read the same way. When nothing is there, say so and ask the user to press Send again or
-paste the copied answers. A later Send replaces the earlier answers, so read again whenever the user says they
-sent again. How to read them:
+paste the copied answers. A later Send replaces the earlier answers, so read again at each new notice and whenever
+the user says they sent again. How to read them:
 
 - ticked rows are the rows picked; a shared-skill row with `keep` is declined;
 - each row's `tier` says its part: an advanced row left unticked is only not picked, never declined (step 11);
