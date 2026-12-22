@@ -461,8 +461,10 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   gets no card. In every run harness-sync compares the user's own skills with the cards, on their machine, and
   for one that does less proposes a row with three answers: use the shared skill (install its plugin), add the
   missing steps to their own, or keep theirs (recorded on the card, not proposed again until the card changes).
-  It proposes nothing when the plugin is already installed or its marketplace isn't added on the machine. A skill
-  of the user's that does a job well is noted as a card, and the refresh writes it once the user allows its source.
+  It proposes nothing when the plugin is already installed or its marketplace isn't added on the machine; for a
+  missing marketplace the report's end names it and says how to add it (ask the team for its address, then
+  `/plugin marketplace add <address>`), since a card can't carry an internal address (2026-12-22). A skill of the
+  user's that does a job well is noted as a card, and the refresh writes it once the user allows its source.
 - **Cards for the team's marketplaces** (built 2026-12-09). The refresh's step 5 reads the plugins of the
   marketplaces the user ticks as the team's: `library.py marketplaces <names> --fetch-to <scratch folder>` reads
   each marketplace's repository as it is now (a shallow, sparse clone), so a plugin added since the user's last

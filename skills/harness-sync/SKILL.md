@@ -259,7 +259,8 @@ No candidate when the user's skill already does what the card lists (a skill tha
 when `~/.claude/plugins/installed_plugins.json` already lists the card's plugin (record it `applied`, "already in
 place"), or when a decision for that card and target exists and the card's `updated` isn't newer. When
 `~/.claude/plugins/known_marketplaces.json` lacks the card's marketplace, the user can't install it: no row, one
-line at the report's end. Read those two files for their keys only.
+line at the report's end that names the marketplace and says how to add it (ask the team for its address, run
+`/plugin marketplace add <address>`, and the next run shows the row). Read those two files for their keys only.
 
 **Security check**, in every run and for every target, whatever the mode:
 
@@ -516,10 +517,10 @@ Every row must make sense without its technical details, which stay one click aw
    what Claude does and blocks it or tells Claude what is wrong: a hook, a permission rule, a reviewer subagent).
 9. **At the end:** the practices noted for the library in step 6 (plain titles) with one line: "They go into the
    shared library only after you run /harness-library-refresh (experimental) and allow their project there";
-   candidates decided Skip and why; shared skills that fit but need a marketplace this machine hasn't added; how many
-   projects this run covered (step 0); the docs version checked; the library sync line from step 4; the installed
-   plugins the security check looked at, left as unchanged since an earlier run, or skipped (one line, with the count
-   of their smaller findings in a basic run); and the security check's sources.
+   candidates decided Skip and why; shared skills that fit but need a marketplace this machine hasn't added, with
+   how to add it (step 5); how many projects this run covered (step 0); the docs version checked; the library sync
+   line from step 4; the installed plugins the security check looked at, left as unchanged since an earlier run, or
+   skipped (one line, with the count of their smaller findings in a basic run); and the security check's sources.
 10. **Answers** close the report, after everything else: each row, security rows included, carries a tick box
     "Apply this change" (a shared-skill row: its three ways) and a note box "Anything specific for this one?", and
     the page ends with a note box for anything else, Tick all, Untick all and **Send my answers to Claude**.

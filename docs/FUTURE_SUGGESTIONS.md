@@ -20,7 +20,7 @@ decided.
 | 13 | More secret formats and MCP checks                          | built 2026-12-21; the rest only on need        |
 | 14 | The checklist panel: open questions                         | decided 2026-12-21; "never share" an idea      |
 | 15 | A docs-only refresh                                         | idea                                           |
-| 16 | Skill cards from marketplaces: open points                  | idea                                           |
+| 16 | Skill cards from marketplaces: open points                  | idea; the install line built 2026-12-22        |
 | 18 | Guardrail coverage: next steps                              | idea; secret-file practice drafted (item 19)   |
 | 19 | Advanced practices: a tier, not a second skill              | built 2026-12-18                               |
 | 20 | Report answers that reach the chat by themselves            | idea: needs a way to wake a local session      |
@@ -307,9 +307,10 @@ in [CURRENT_SKILL.md](CURRENT_SKILL.md)).
   colleague's refresh keeps them in the local copy until item 11's flow pushes additions back.
 - **Public marketplaces.** Any marketplace other than Anthropic's own can be ticked as the team's, including a
   public one. Open: whether cards should be limited to marketplaces whose source is on the team's own git host.
-- **Cards for skills the user can't install.** harness-sync shows no row for a card whose marketplace isn't added
-  on the machine, only a line at the report's end. Open: whether that line should say how to add the team's
-  marketplace (its URL is internal, so it can't come from the card).
+- **Cards for skills the user can't install** (built 2026-12-22). harness-sync shows no row for a card whose
+  marketplace isn't added on the machine, only a line at the report's end. That line now names the marketplace and
+  says how to add it: ask the team for its address (it is internal, so it can't come from the card), then
+  `/plugin marketplace add <address>`.
 
 ## 18. Guardrail coverage: next steps
 

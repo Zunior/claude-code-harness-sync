@@ -7,6 +7,8 @@ an installed plugin updates when it changes.
 
 - When the checklist panel can't be shown, the panel itself now points Claude to the numbered list in the chat,
   as the skills do, instead of the question dialog.
+- harness-sync's report: a shared skill whose marketplace isn't added on your machine now comes with how to add it
+  (ask your team for the marketplace's address, then `/plugin marketplace add <address>`).
 
 ## 0.5.1 — 2026-12-21
 
