@@ -1,11 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-// The call waits for the person through `$.ui.open` with `wait`; here a `ui.open` hook answers for the engine, with the
-// close the person's press would bring. The presses themselves are tested on the mounted pane.
+// The call waits for the person through `$.ui.open` with `wait`; here `engine` answers for Claude Code, with the close the
+// person's press would bring. The presses themselves are tested on the mounted pane.
 
 const TOOL = 'mcp__harness__checklist'
-const ID = 'checklist-toolu_1'
+const ID = 'checklist'
 const ITEMS = [
   { id: 'a', label: 'alpha', detail: 'C:/work/alpha', picked: true },
   { id: 'b', label: 'beta' },
@@ -35,26 +35,37 @@ function pane(surface: 'terminal' | 'vscode', bodyRows = 20) {
   } as const
 }
 
-// The row above the prompt, drawn while a checklist waits undrawn in a narrow terminal.
-function band(hasSurvey = false) {
-  return {
-    plugin: 'harness',
-    component: 'AbovePrompt',
-    requestId: 'band',
-    surface: 'terminal',
-    props: { hasSurvey, isCollapsed: false, isWorking: true, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} },
-  } as const
-}
-
 type Stored = typeof LIST & { note?: string; typed?: string; hint?: string }
 
-// The tests stand for the engine: they answer the module's state reads and writes (each key and id kept apart: the
-// checklists, and the one waiting above the prompt), opens and closes.
-function engine(on: Parameters<TestBody>[1], seed?: Stored) {
+type Opened = { wait: boolean; rows?: number; title?: string; list?: Stored }
+
+// The tests stand for the engine: they answer the module's state reads and writes, opens and closes. A pane is placed as
+// a real terminal places it (seen in 2.1.355): from 144 columns, at any width while a command the person typed runs, and
+// for as long as it stays open. Undrawn, an open answers at once, `wait` or not. `answer` is the person's: the value
+// their close carries.
+function engine(on: Parameters<TestBody>[1], seed?: Stored, screen: { columns?: number; answer?: unknown } = {}) {
+  const { columns = 200, answer } = screen
   const store = new Map<string, { value: unknown; version: number }>()
   const at = (key: string, id?: string) => `${key}/${id ?? ''}`
   if (seed) store.set(at('checklist', ID), { value: seed, version: 1 })
   const closes: unknown[] = []
+  const opens: Opened[] = []
+  const panes = new Map<string, boolean>()
+  const stored = () => store.get(at('checklist', ID))?.value as Stored | null | undefined
+  let typing = false
+  on('ui.panes', () => ({ value: [...panes].map(([id, isPlaced]) => ({ id, title: id, isPlaced, isFocused: false, isShown: isPlaced })) }))
+  on('ui.open', (_, e) => {
+    opens.push({ wait: e.wait === true, rows: e.rows, title: e.title, list: stored() ?? undefined })
+    const isPlaced = panes.get(e.id) === true || typing || columns >= 144
+    panes.set(e.id, isPlaced)
+    if (!isPlaced) return { value: { isPlaced, reason: `unasked below 144 columns (${columns} now)` } }
+    if (!e.wait) return { value: { isPlaced } }
+    panes.delete(e.id)
+
+    return { value: { isPlaced, origin: { kind: answer === undefined ? 'person' : 'plugin' }, ...(answer === undefined ? {} : { value: answer }) } }
+  })
+  on('command.run', () => ({ text: '' }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__harness__${e.name}` } }))
   on('state.get', (_, e) => ({ value: store.get(at(e.key, e.id)) ?? { value: undefined, version: 0 } }))
@@ -66,15 +77,24 @@ function engine(on: Parameters<TestBody>[1], seed?: Stored) {
   })
   on('ui.close', (_, e) => {
     closes.push(e.value)
+    panes.delete(e.id)
 
     return { value: undefined }
   })
 
   return {
     closes,
-    stored: (id = ID) => store.get(at('checklist', id))?.value as Stored | undefined,
-    waiting: () => store.get(at('waiting'))?.value,
-    wait: (value: unknown) => store.set(at('waiting'), { value, version: 1 }),
+    opens,
+    stored,
+    isOpen: () => panes.has(ID),
+    open: () => panes.set(ID, true),
+    type: async ($: Parameters<TestBody>[0], command: string, kind = 'composer') => {
+      typing = kind === 'composer'
+      await $.command.run({ command, args: '', origin: { kind }, presentation: { isFullscreen: true, columns } } as never)
+      typing = false
+    },
+    endTurn: ($: Parameters<TestBody>[0], agentId?: string) =>
+      $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer', ...(agentId ? { agentId } : {}) } as never),
   }
 }
 
@@ -137,35 +157,29 @@ test('rows that wrap in a narrow dock count as more than one', async ($, on) => 
 })
 
 test('no panel here: the call answers unavailable at once', async ($, on) => {
-  engine(on)
-  on('ui.open', () => ({ value: { isPlaced: false, reason: 'no-surface' } }))
+  const kit = engine(on, undefined, { columns: 120 })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: false })
 
   const answer = await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_2', question: 'Which?', items: ITEMS })
   // Text, as the engine wants of a registered tool: an object result is refused there (not by this kit).
-  expect(answer.result).toBe('{"status":"unavailable","reason":"no-surface"}')
+  expect(answer.result).toBe('{"status":"unavailable","reason":"unasked below 144 columns (120 now)"}')
+  expect(kit.isOpen()).toBe(false)
+  expect(kit.stored()).toBeNull()
 })
 
 test('Done: the call opens, then waits on the pane, and answers the ticks in list order', async ($, on) => {
-  const kit = engine(on)
-  const waits: boolean[] = []
-  on('ui.open', (_, e) => {
-    waits.push(e.wait === true)
-
-    return { value: e.wait ? { isPlaced: true, origin: { kind: 'plugin' }, value: { picked: ['c', 'a'] } } : { isPlaced: true } }
-  })
+  const kit = engine(on, undefined, { answer: { picked: ['c', 'a'] } })
   await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
 
   const answer = await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_4', question: 'Which?', note: 'Read only.', items: ITEMS })
   expect(answer.result).toBe('{"status":"done","picked":["a","c"]}')
-  expect(waits).toEqual([false, true])
-  expect(kit.stored('checklist-toolu_4')?.note).toBe('Read only.')
-  expect(kit.waiting()).toBeUndefined() // drawn at once: no row above the prompt
+  expect(kit.opens.map(o => o.wait)).toEqual([false, true])
+  expect(kit.opens[0]?.list?.note).toBe('Read only.')
+  expect(kit.stored()).toBeNull()
 })
 
 test('closed by the person: no value, so nothing picked', async ($, on) => {
   engine(on)
-  on('ui.open', (_, e) => ({ value: e.wait ? { isPlaced: true, origin: { kind: 'person' } } : { isPlaced: true } }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
   const answer = await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_5', question: 'Which?', items: ITEMS })
@@ -235,7 +249,7 @@ test('a typed answer it cannot read keeps the ticks and the text, and says why',
 
 test('a terminal on the classic layout gets a line on clicks; fullscreen and VS Code do not', async ($, on) => {
   engine(on, LIST)
-  const line = { type: 'Text', text: /fullscreen layout: run \/tui fullscreen/ } as const
+  const line = { type: 'Text', text: /arrow keys and Enter.*fullscreen layout: \/tui fullscreen/ } as const
   const classic = await $.ui.mount({ ...pane('terminal'), viewport: { columns: 100, rows: 40, isFullscreen: false } })
   expect(await classic.find(line)).toBeDefined()
   await classic.unmount()
@@ -262,76 +276,54 @@ test('typing ok confirms with the ticks in list order', async ($, on) => {
   await ui.unmount()
 })
 
-// A terminal too narrow for a pane Claude opens: a row above the prompt offers it while the call waits.
+// A terminal too narrow for a pane Claude opens: the command the person typed opens it, and the call fills it.
 
-test('narrow terminal: the call waits with the checklist offered above the prompt, then answers', async ($, on) => {
-  const kit = engine(on)
-  const offered: unknown[] = []
-  on('ui.open', (_, e) => {
-    if (!e.wait) return { value: { isPlaced: false, reason: 'opened unasked under 144 columns (100 now)' } }
-    offered.push(kit.waiting())
+for (const command of ['harness-sync', 'harness-sync-advanced', 'harness-library-refresh', 'company-plugins']) {
+  test(`narrow terminal: typing /harness:${command} opens the pane, and the call fills it and waits`, async ($, on) => {
+    const kit = engine(on, undefined, { columns: 90, answer: { picked: ['c'] } })
+    await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+    await kit.type($, `harness:${command}`)
+    expect(kit.isOpen()).toBe(true)
+    expect(kit.stored()).toBeNull()
+    const ui = await $.ui.mount(pane('terminal'))
+    expect((await ui.find({ type: 'Text' }))?.text).toBe('The checklist opens here as soon as Claude has the list.')
+    await ui.unmount()
 
-    return { value: { isPlaced: true, origin: { kind: 'plugin' }, value: { picked: ['c'] } } }
+    const answer = await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_6', title: 'Projects to scan', question: 'Which?', items: ITEMS })
+    expect(answer.result).toBe('{"status":"done","picked":["c"]}')
+    expect(kit.opens.map(({ wait, rows }) => ({ wait, rows }))).toEqual([{ wait: false, rows: 3 }, { wait: false, rows: 11 }, { wait: true, rows: 11 }])
+    expect(kit.opens[2]?.title).toBe('Projects to scan')
   })
+}
+
+test('other commands open nothing, nor does one that was not typed in a terminal', async ($, on) => {
+  const kit = engine(on, undefined, { columns: 90 })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-
-  const answer = await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_6', title: 'Projects to scan', question: 'Which?', items: ITEMS })
-  expect(answer.result).toBe('{"status":"done","picked":["c"]}')
-  expect(offered).toEqual([{ id: 'checklist-toolu_6', title: 'Projects to scan', rows: 11 }])
-  expect(kit.waiting()).toBeNull()
+  await kit.type($, 'compact')
+  await kit.type($, 'harness:harness-sync', 'sdk')
+  expect(kit.opens).toEqual([])
 })
 
-test('narrow terminal: the person chose the chat, so the call answers unavailable', async ($, on) => {
-  const kit = engine(on)
-  on('ui.open', (_, e) =>
-    e.wait
-      ? { value: { isPlaced: true, origin: { kind: 'plugin' }, value: { chat: true } } }
-      : { value: { isPlaced: false, reason: 'opened unasked under 144 columns (100 now)' } },
-  )
+test('a turn that ends without a list closes the pane; the end of a subagent does not', async ($, on) => {
+  const kit = engine(on, undefined, { columns: 90 })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-
-  const answer = await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_7', question: 'Which?', items: ITEMS })
-  expect(answer.result).toBe('{"status":"unavailable","reason":"the person chose to answer in the chat"}')
-  expect(kit.waiting()).toBeNull()
+  await kit.type($, 'harness:harness-sync')
+  await kit.endTurn($, 'agent-1')
+  expect(kit.isOpen()).toBe(true)
+  await kit.endTurn($)
+  expect(kit.isOpen()).toBe(false)
 })
 
-test('the row above the prompt: pressing Open opens the pane, and the row goes', async ($, on) => {
-  const kit = engine(on)
-  kit.wait({ id: ID, title: 'Projects to scan', rows: 11 })
-  const opens: unknown[] = []
-  on('ui.open', (_, e) => {
-    opens.push({ id: e.id, wait: e.wait === true, rows: e.rows })
+test('a command typed while a list waits leaves the list alone, and a second call gets no pane', async ($, on) => {
+  const kit = engine(on, LIST, { columns: 200 })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  kit.open()
+  await kit.type($, 'harness:harness-sync')
+  expect(kit.stored()).toEqual(LIST)
+  await kit.endTurn($)
+  expect(kit.isOpen()).toBe(true)
 
-    return { value: { isPlaced: true } }
-  })
-  const ui = await $.ui.mount(band())
-  expect((await ui.find({ type: 'Text', text: /waiting for your answer/ }))?.text).toBe('Projects to scan: waiting for your answer.')
-  expect((await ui.find({ key: 'checklist-open' }))?.props.hotkey).toBe('1')
-  await ui.press({ key: 'checklist-open' })
-
-  expect(opens).toEqual([{ id: ID, wait: false, rows: 11 }])
-  expect(kit.waiting()).toBeNull()
-  await ui.unmount()
-})
-
-test('the row above the prompt: Answer in the chat closes the pane with that answer', async ($, on) => {
-  const kit = engine(on)
-  kit.wait({ id: ID, title: 'Projects to scan', rows: 11 })
-  const ui = await $.ui.mount(band())
-  await ui.press({ key: 'checklist-chat' })
-
-  expect(kit.closes).toEqual([{ chat: true }])
-  expect(kit.waiting()).toBeNull()
-  await ui.unmount()
-})
-
-test('no row above the prompt when nothing waits, nor while a survey holds the band', async ($, on) => {
-  const kit = engine(on)
-  const idle = await $.ui.mount(band())
-  expect(await idle.find({ key: 'checklist-open' })).toBeUndefined()
-  await idle.unmount()
-  kit.wait({ id: ID, title: 'Projects to scan', rows: 11 })
-  const survey = await $.ui.mount(band(true))
-  expect(await survey.find({ key: 'checklist-open' })).toBeUndefined()
-  await survey.unmount()
+  const answer = await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_8', question: 'Which?', items: ITEMS })
+  expect(answer.result).toBe('{"status":"unavailable","reason":"another checklist is still open"}')
+  expect(kit.stored()).toEqual(LIST)
 })

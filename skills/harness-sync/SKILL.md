@@ -134,11 +134,11 @@ seen the report and approved that change (step 8). Ask with the first of these t
    project unless you approve that change in the report.", `confirm` "Scan these", and one item per project: `id`
    its number as a string, `label`, `detail` the path (plus "never scanned" where true), and `picked` as listed, so
    last time's projects start ticked. The person ticks and unticks (pressing rows, or typing their numbers in the
-   panel), or uses All or None, and confirms; in a terminal too narrow for it, a row above the prompt opens it.
+   panel), or uses All or None, and confirms.
    - `done`: the numbers ticked; an empty list means the user level and Claude Desktop only.
    - `closed`: ask in the chat whether to pick again or stop the run; read no project meanwhile.
    - `unavailable`, or no such tool (the plugin's panel isn't loaded, an older Claude Code, a run with no screen,
-     or the person chose to answer in the chat): one list in the chat, next.
+     or a narrow terminal where the run wasn't started with its command): one list in the chat, next.
 2. **One list in the chat**, never the question dialog: the dialog can't show boxes already ticked and splits a
    long list into sections (the user's decision, 2026-12-14). Under the same two sentences, the second in bold, one
    numbered line per project: `[x]` for last time's pick, `[ ]` for the others, its label and path, plus "never
@@ -598,7 +598,11 @@ Write in the language the user writes to you. The report is a Claude artifact; d
   text, never under 12px. The notice on secrets sits in a red frame: a 2px border around the whole notice, in a red
   that differs from the colour of the High label, so it reads as a section apart from the findings. Its per-place
   lines are set smaller (about 13px) with tighter line spacing. In the Markdown report the notice is a block quote
-  under its own heading.
+  under its own heading. The glossary has one term per row, its sentence beside or under it: give it columns of its
+  own, because a column style set for every `dl` (the rows' lists, for example) reaches it too and squeezes the
+  sentences to one word per line.
+- **Look at the page before publishing**, when this session has a browser: with every section open, the glossary
+  included, at about 1300px and at 400px wide. No text overlaps or is squeezed, and nothing scrolls sideways.
 - **Publishing:** follow the Artifact tool's own rules for a new page (it names the design skill or quickstart to
   load first). Write the page to the session's scratchpad and publish it as a new artifact, one per run, titled
   "Harness sync report YYYY-MM-DD", with a one-sentence description. Then declare its `db` capability, as the

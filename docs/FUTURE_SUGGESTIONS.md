@@ -18,7 +18,7 @@ decided.
 | 11 | Library flow, branch rules and releases                     | decided 2026-11-25; download built 2026-11-26  |
 | 12 | Security check of skills inside installed plugins           | built 2026-12-18                               |
 | 13 | More secret formats and MCP checks                          | built 2026-12-21; the rest only on need        |
-| 14 | The checklist panel: open questions                         | narrow-terminal row built 2026-12-22; more open|
+| 14 | The checklist panel: open questions                         | any terminal width built 2026-12-22; more open |
 | 15 | A docs-only refresh                                         | idea                                           |
 | 16 | Skill cards from marketplaces: open points                  | idea; the install line built 2026-12-22        |
 | 18 | Guardrail coverage: next steps                              | idea; secret-file practice drafted (item 19)   |
@@ -276,8 +276,8 @@ Raised on 2026-12-09, when the project pick and its panel were built (see "The p
 - **Narrow terminals** (built 2026-12-22). A panel that opens without being asked is placed only in a terminal of
   144 columns or more. Decided on 2026-12-21 not to build a row above the prompt for it, since the list in the chat
   worked; built the next day all the same, when the user found that the CLI only ever showed the list in the chat
-  and asked for one way to answer in the CLI and VS Code: a row above the prompt opens the panel at any width, and
-  the panel takes typed row numbers as well as presses.
+  and asked for one way to answer in the CLI and VS Code. The row never showed in a real terminal, so the typed
+  command now opens the panel itself, at any width; the panel takes typed row numbers as well as presses.
 - **Remembering the library answer** (decided 2026-12-21: a new yes each time). The refresh's question keeps
   starting with nothing ticked, rather than with the sources allowed last time, as harness-sync's pick does. A
   shared practice reaches the library on `main`, and from there the public copy of the repository: each share

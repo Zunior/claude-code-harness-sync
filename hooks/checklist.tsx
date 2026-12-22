@@ -1,20 +1,23 @@
-import { atom, read, update } from 'claude-code'
-import type { Register, UiOpenResult } from 'claude-code'
+import { update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { Checklist, ChecklistItem } from '../types'
 
 // A checklist the skills open for the person: which projects to scan, which may give practices to the library.
-// One pane per call of the tool, its id starting with PREFIX; what it draws is kept in $.state. The person ticks rows by
-// pressing them or by typing row numbers in the pane's field, the answers the list in the chat takes, on every surface.
-const PREFIX = 'checklist-'
+// What the pane draws is kept in $.state. The person ticks rows by pressing them or by typing row numbers in the pane's
+// field, the answers the list in the chat takes, on every surface.
+//
+// One pane, always the same id. A terminal draws a pane Claude opens only from 144 columns, but one the person asked for
+// at any width, and typing a command counts as asking. So typing one of the skills' commands opens the pane, with a line
+// saying what comes, and the tool's call fills it. An id the person opened before is then drawn from 110 columns.
+const PANE = 'checklist'
 const TOOL = 'mcp__harness__checklist'
-const CHECKLIST = { plugin: 'harness', key: 'checklist' } as const
-// The pane a narrow terminal left undrawn, offered in a row above the prompt until the person opens it.
-const WAITING = atom({ plugin: 'harness', key: 'waiting' } as const, null)
-const CHAT = 'the person chose to answer in the chat'
+const COMMANDS = ['harness-sync', 'harness-sync-advanced', 'harness-library-refresh', 'company-plugins'].map(name => `harness:${name}`)
+const CHECKLIST = { plugin: 'harness', key: 'checklist', id: PANE } as const
+const COMING = 'The checklist opens here as soon as Claude has the list.'
 const PLACEHOLDER = '1 3 5, 2-4, +2 -3, all, none; ok to confirm'
-// A terminal on the classic layout passes no clicks to a pane; the fullscreen layout does.
-const NO_CLICKS = "Clicking a row needs Claude Code's fullscreen layout: run /tui fullscreen. Here, type the numbers."
+// A terminal on the classic layout passes no clicks to a pane; the fullscreen layout does. The keys work in both.
+const NO_CLICKS = 'Tick a row with the arrow keys and Enter, or type its number. Mouse clicks need the fullscreen layout: /tui fullscreen.'
 
 type Answer = { status: 'done'; picked: string[] } | { status: 'closed' }
 
@@ -23,11 +26,11 @@ const reply = (answer: Answer | { status: 'unavailable'; reason: string }) => ({
 
 const DESCRIPTION =
   'Shows the person a checklist in a panel and waits for their answer: rows they tick or untick by pressing them or ' +
-  'by typing row numbers in the panel, All, None, Done and Cancel. Items marked picked start ticked. In a terminal ' +
-  'too narrow for it, a row above the prompt lets the person open it. Answers with JSON text: ' +
+  'by typing row numbers in the panel, All, None, Done and Cancel. Items marked picked start ticked. Answers with JSON text: ' +
   '{"status":"done","picked":[ids]} with the ids ticked in list order, {"status":"closed"} when the person closed ' +
   'the panel without Done, or {"status":"unavailable","reason":...} when no panel can be shown here (a run without a ' +
-  'screen) or the person chose to answer in the chat: then ask with one numbered list in the chat instead.'
+  'screen, or a narrow terminal where the person typed no command of these skills): then ask with one numbered list in ' +
+  'the chat instead.'
 
 const INPUT_SCHEMA = {
   type: 'object',
@@ -148,14 +151,17 @@ function fits(list: Checklist, columns: number, bodyRows: number | undefined, no
   return head + 1 + items + foot + 1 <= bodyRows
 }
 
-function paneId(toolUseId: string | undefined): string {
-  const tail = (toolUseId ?? `${Date.now()}`).replace(/[^A-Za-z0-9_-]/g, '')
-  return (PREFIX + tail).slice(0, 64)
-}
-
 function inOrder(list: Checklist, ids: readonly string[]): string[] {
   const set = new Set(ids)
   return list.items.filter(it => set.has(it.id)).map(it => it.id)
+}
+
+// What the pane shows now: nothing (it isn't open), the line that a list is coming, or a list waiting for its answer.
+async function shown($: EngineInterface): Promise<'nothing' | 'coming' | 'list'> {
+  const panes = await $.ui.panes()
+  if (!panes.some(p => p.id === PANE)) return 'nothing'
+
+  return (await $.state.get(CHECKLIST)).value ? 'list' : 'coming'
 }
 
 export const register: Register = on => {
@@ -172,41 +178,51 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('tool.run', { tool: TOOL }, async ($, e, next) => {
+  // Typed in a terminal. Elsewhere (VS Code) the pane is drawn without this, once the tool is called.
+  for (const command of COMMANDS) {
+    on('command.run', { command }, async ($, e, next) => {
+      if (e.origin.kind === 'composer' && (await shown($)) !== 'list') {
+        await $.state.set(CHECKLIST, null)
+        const opened = await $.ui.open({ id: PANE, title: 'Checklist', rows: 3 })
+        if (!opened.isPlaced) await $.ui.close({ id: PANE })
+      }
+
+      return next(e)
+    })
+  }
+
+  // The turn ended without a list: nothing is coming any more.
+  on('turn.complete', async ($, e, next) => {
+    if (!e.agentId && (await shown($)) === 'coming') await $.ui.close({ id: PANE })
+
+    return next(e)
+  })
+
+  on('tool.run', { tool: TOOL }, async ($, e) => {
     const list = parse(e as unknown as Record<string, unknown>)
     if (typeof list === 'string') return { deny: `checklist: ${list}` }
-    const id = paneId(e.tool_use_id)
+    if ((await shown($)) === 'list') return reply({ status: 'unavailable', reason: 'another checklist is still open' })
     const title = typeof (e as { title?: unknown }).title === 'string' ? String((e as { title?: unknown }).title) : 'Checklist'
-    await $.state.set({ ...CHECKLIST, id }, list)
+    await $.state.set(CHECKLIST, list)
     const rows = Math.min(list.items.length + (list.note ? 10 : 8), 32)
-    const pane = { id, title, focus: true, closeOnEscape: true, holdToasts: true, rows } as const
-    // First open without waiting, to learn whether it is drawn.
-    const opened = await $.ui.open(pane)
-    let closed: UiOpenResult
-    if (opened.isPlaced) {
-      // Drawn: open the same id again with wait, which resolves at its close and doesn't count against the hook's time.
-      closed = await $.ui.open({ ...pane, wait: true })
-    } else {
-      // Undrawn: a pane Claude opens is placed only in a terminal of 144 columns or more. A row above the prompt offers
-      // it, and the person's press opens it at any width; the wait ends at its close. Where no surface places panes at
-      // all, the wait answers at once, undrawn.
-      await update($, WAITING, () => ({ id, title, rows }))
-      try {
-        closed = await $.ui.open({ ...pane, wait: true })
-      } finally {
-        await update($, WAITING, w => (w?.id === id ? null : w))
-      }
+    const pane = { id: PANE, title, focus: true, closeOnEscape: true, holdToasts: true, rows } as const
+    try {
+      // First open without waiting, to learn whether it is drawn: a wait on an undrawn pane answers at once. Drawn, open
+      // it again with wait, which resolves at its close and doesn't count against the hook's time.
+      const opened = await $.ui.open(pane)
+      const closed = opened.isPlaced ? await $.ui.open({ ...pane, wait: true }) : opened
       if (!closed.isPlaced) {
-        await $.ui.close({ id })
+        await $.ui.close({ id: PANE })
 
         return reply({ status: 'unavailable', reason: String(closed.reason) })
       }
-    }
-    const value = closed.isPlaced ? (closed.value as { picked?: unknown; chat?: unknown } | undefined) : undefined
-    if (value?.chat === true) return reply({ status: 'unavailable', reason: CHAT })
-    if (!Array.isArray(value?.picked)) return reply({ status: 'closed' })
+      const picked = (closed.value as { picked?: unknown } | undefined)?.picked
+      if (!Array.isArray(picked)) return reply({ status: 'closed' })
 
-    return reply({ status: 'done', picked: inOrder(list, value.picked.map(String)) })
+      return reply({ status: 'done', picked: inOrder(list, picked.map(String)) })
+    } finally {
+      await $.state.set(CHECKLIST, null)
+    }
   }).catch(($, e, next) =>
     // A failed checklist must not leave the skill stuck: it asks with a list in the chat instead.
     reply({
@@ -215,50 +231,21 @@ export const register: Register = on => {
     }),
   )
 
-  // The row above the prompt while a checklist waits undrawn. A bare digit typed in an empty prompt presses a band
-  // Button, so it works without a mouse; a press opens the pane at any width.
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const waiting = await read($, WAITING)
-    if (!waiting || e.props.hasSurvey) return next(e)
-    const { Box, Text, Button } = $.ui.resolve(e)
-    const open = async () => {
-      const shown = await $.ui.open({ id: waiting.id, title: waiting.title, focus: true, closeOnEscape: true, holdToasts: true, rows: waiting.rows })
-      if (shown.isPlaced) await update($, WAITING, w => (w?.id === waiting.id ? null : w))
-    }
-    const chat = async () => {
-      await update($, WAITING, w => (w?.id === waiting.id ? null : w))
-      await $.ui.close({ id: waiting.id, value: { chat: true } })
-    }
-
-    return (
-      <Box flexDirection="row" gap={1}>
-        <Text>{`${waiting.title}: waiting for your answer.`}</Text>
-        <Button key="checklist-open" plain hotkey="1" onPress={() => void open()}>
-          Open the checklist
-        </Button>
-        <Button key="checklist-chat" plain hotkey="2" onPress={() => void chat()}>
-          Answer in the chat
-        </Button>
-      </Box>
-    )
-  })
-
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
-    if (!e.requestId.startsWith(PREFIX)) return next(e)
+    if (e.requestId !== PANE) return next(e)
     const { Box, Text, Button, Input } = $.ui.resolve(e)
-    const ref = { ...CHECKLIST, id: e.requestId }
-    const { value: list } = await $.state.get(ref)
-    if (!list) return <Text dimColor>This checklist is closed.</Text>
+    const { value: list } = await $.state.get(CHECKLIST)
+    if (!list) return <Text dimColor>{COMING}</Text>
     const ticked = new Set(list.picked)
-    const change = (fn: (v: Checklist) => Checklist) => update($, ref, v => (v ? fn(v) : v) as Checklist)
+    const change = (fn: (v: Checklist) => Checklist) => update($, CHECKLIST, v => (v ? fn(v) : null))
     const toggle = (itemId: string) =>
       change(v => ({ ...v, picked: v.picked.includes(itemId) ? v.picked.filter(x => x !== itemId) : [...v.picked, itemId] }))
     const finish = async () => {
-      const { value } = await $.state.get(ref)
+      const { value } = await $.state.get(CHECKLIST)
       await $.ui.close({ id: e.requestId, value: { picked: value ? inOrder(value, value.picked) : [] } })
     }
     const submit = async (text: string) => {
-      const { value } = await $.state.get(ref)
+      const { value } = await $.state.get(CHECKLIST)
       const typed = value ? readTyped(value, text) : undefined
       if (!typed) return
       if ('confirm' in typed) return finish()
@@ -288,7 +275,7 @@ export const register: Register = on => {
         {noClicks ? <Text dimColor>{NO_CLICKS}</Text> : ''}
         <Input
           key={`${e.requestId}-type`}
-          label="Type: "
+          label="Type"
           placeholder={PLACEHOLDER}
           submitLabel="set ticks"
           value={list.typed ?? ''}

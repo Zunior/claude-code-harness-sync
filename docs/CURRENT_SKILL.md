@@ -152,7 +152,9 @@ Steps (numbered as in `SKILL.md`):
    text; unavoidable terms link to a short glossary at the end. Missing prerequisites become earlier rows; bundle
    rows sit together; each row for all projects says how many projects it affects. It is published as a private
    Claude artifact, one per run ("Harness sync report YYYY-MM-DD"), in compact type since 2026-12-14 (body text
-   about 15px, nothing under 12px). Since 2026-12-14 each row has a tick box
+   about 15px, nothing under 12px). Each run writes its own page, so since 2026-12-22 the skill looks at it with
+   every section open, wide and at phone width, before publishing, when the session has a browser: in one user's
+   report the glossary had inherited the rows' columns and showed one word per line. Since 2026-12-14 each row has a tick box
    ("Apply this change"; a shared-skill row has its three ways) and a note box for how the user wants it done, and
    the report ends with a note for anything else and **Send my answers to Claude**. `report-answers.js`, inlined
    in the page, draws them; Send saves the answers in the page's own data (`db`, `answers/latest`, readable and
@@ -232,15 +234,19 @@ run shows last time's pick already ticked, and the refresh offers only projects 
   `/company-plugins` ask the same way, and the panel's own tool description says so (until 2026-12-21 it still
   named the question dialog).
 - **Terminal and VS Code.** The panel is drawn by both. In the terminal CLI a pane Claude opens is placed only
-  from 144 columns (110 for a pane id the person opened before; each call has an id of its own). In a narrower
-  window the call keeps waiting and a row above the prompt offers the checklist: "1: Open the checklist" opens it
-  inline above the prompt at any width, since a press counts as the person asking, and "2: Answer in the chat"
-  ends the call `unavailable`, so the skill asks with the list in the chat. A bare digit typed in an empty prompt
-  presses those, so no mouse is needed. Clicks reach a panel only in Claude Code's fullscreen layout (`/tui
-  fullscreen`, saved as `tui` in the settings, or `CLAUDE_CODE_NO_FLICKER=1`); on the classic layout the panel says
-  so in a dim line, from the render's `viewport.isFullscreen`, and the person types the numbers. The user wants the
-  box beside a project clickable in the CLI as in VS Code (2026-12-22). Until 2026-12-22 a
-  narrower window got `unavailable` at once, and the user saw only the list in the chat there. The panel needs a Claude
+  from 144 columns, but one the person asked for at any width, and a typed command counts as asking. So typing
+  `/harness:harness-sync`, `-advanced`, `harness-library-refresh` or `company-plugins` opens the pane at once with
+  one line ("The checklist opens here as soon as Claude has the list."), and the tool's call fills it; a turn that
+  ends without a list closes it. From 110 columns it is docked beside a fullscreen transcript, else inline above
+  the prompt. All calls share one pane id, `checklist`: an id the person opened before (and didn't close by hand
+  since) is placed from 110 columns, so there a run started in plain words gets the panel too; below that it answers
+  `unavailable` and the skill asks with the list in the chat. A second list while one waits is `unavailable` as well.
+  Rows are ticked with the arrow keys and Enter or by typed numbers on both layouts, and by mouse only in Claude
+  Code's fullscreen layout (`/tui fullscreen`, saved as `tui` in the settings, or `CLAUDE_CODE_NO_FLICKER=1`); on the
+  classic layout the panel says so in a dim line, from the render's `viewport.isFullscreen`. The user wants the box
+  beside a project tickable in the CLI as in VS Code (2026-12-22). What doesn't work, tried in a real terminal: a wait
+  on an undrawn pane (it answers at once), and opening the pane after the person's answer to `$.ui.ask` (it doesn't
+  count as asking). The panel needs a Claude
   Code that loads plugin mods and the plugin loaded (installed, or its folder in `CLAUDE_CODE_PLUGIN_DIRS`);
   skills linked into `~/.claude/skills` alone have no such tool and use the list in the chat.
 - **The refresh's question.** `harness-library-refresh` starts with `inventory.py --show-selection`. When
@@ -662,14 +668,16 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   narrow for it a row above the prompt offers it (open it, or answer in the chat). It passes
   `claude plugin validate --strict` and 22 tests in `claude plugin test` (new: the numbers and the field on both
   surfaces, each kind of typed answer, one it can't read, "ok", the line on clicks on the classic layout only, the
-  waiting row offered and cleared, its two buttons, and no row while nothing waits or a survey holds the band). Not
-  tried live yet: typing in the field, clicks in a fullscreen terminal, and the row above the prompt in a real
-  narrow terminal.
+  waiting row offered and cleared, its two buttons, and no row while nothing waits or a survey holds the band). The
+  row never showed in a real terminal: the call's wait ended at once there, and the tests had assumed it didn't.
+- 2026-12-22: that row replaced by a pane the typed command opens (Terminal and VS Code, above); the tests now place
+  panes by the rule a real terminal follows (24 tests). Tried live in real terminals (Claude Code 2.1.355), at 120
+  columns on both layouts and at 90 on the fullscreen one: the line, then the list; ticks by typed numbers and by
+  arrows and Enter; mouse clicks in fullscreen; "ok" and Esc at 120. Not tried again in VS Code.
 - 2026-12-22: the report's sections start collapsed. `report-answers.js` now puts a group's "Tick all" under a
   heading that opens a section, not inside it. Tried in a browser on a sample page: all sections closed at first,
   a click opens and closes one, ticks and notes survive the closing, links to a row or a glossary term open the
   section around it, and Send stays visible. The first real report with it (an
   advanced run, 27 changes, the same day) was checked the same way at phone and desktop width; Send not yet.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
-  full run with the new report layout; the panel's Cancel, and the panel in a terminal (its round trip returned
-  an answer in VS Code on 2026-12-09); a full run of either skill with the pick.
+  full run with the new report layout; the panel's Cancel button; a full run of either skill with the pick.

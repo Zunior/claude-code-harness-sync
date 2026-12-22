@@ -3,6 +3,16 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
+## Unreleased
+
+- The checklist panel now opens in a terminal of any width when you start a skill with its command
+  (`/harness:harness-sync` and the others): at once, with a line saying the list is coming, then with the list. The
+  row above the prompt that 0.6.0 announced for narrow terminals never appeared, and is gone.
+- In the terminal the panel now says that the arrow keys and Enter tick a row too, on the layout where mouse clicks
+  don't reach it.
+- harness-sync's report: the list of terms at the end keeps one term per row; in one report it was squeezed to one
+  word per line. Where Claude has a browser, it now looks at the whole page, wide and narrow, before publishing it.
+
 ## 0.6.0 — 2026-12-22
 
 - The checklist panel numbers every row and has a field for typed answers, the same the list in the chat takes
