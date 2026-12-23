@@ -9,13 +9,13 @@ decided.
 | 1  | Ask users about their biggest pain with Claude Code setups  | not now: outside the scope                     |
 | 2  | Deeper use of Claude Code's built-in check commands         | idea                                           |
 | 3  | Review the community `harness-doctor` skill                 | idea: only the practice, kept 2026-12-18       |
-| 4  | Where the shared library lives                              | settled: download built; push in item 11       |
+| 4  | Where the shared library lives                              | settled: download and pull requests built      |
 | 5  | Package both skills as a plugin in the team marketplace     | in the dev catalog 2026-11-26; stable later    |
 | 6  | Keep the plugin current with new Claude Code releases       | decided: one scheduled cloud run, later        |
-| 8  | How library additions are contributed and reviewed          | decided 2026-11-25: automatic (item 11)        |
+| 8  | How library additions are contributed and reviewed          | built 2026-12-23: pull request, one approver   |
 | 9  | Bundles, or linked practices only                           | open                                           |
-| 10 | Confirm before adjusting, then update the plugin repo       | confirm built; push from refresh in item 11    |
-| 11 | Library flow, branch rules and releases                     | decided 2026-11-25; download built 2026-11-26  |
+| 10 | Confirm before adjusting, then update the plugin repo       | built 2026-11-24 and 2026-12-23                |
+| 11 | Library flow, branch rules and releases                     | built, without the pipeline; releases decided  |
 | 12 | Security check of skills inside installed plugins           | built 2026-12-18                               |
 | 13 | More secret formats and MCP checks                          | built 2026-12-21; the rest only on need        |
 | 14 | The checklist panel: open questions                         | any terminal width built 2026-12-22; more open |
@@ -112,9 +112,8 @@ change of 2026-12-09 that left writing the library to `harness-library-refresh` 
 - **Built (2026-11-26):** every run fetches `library/` from `main` into the user's local copy (`library.py sync`,
   with the address in `library-source.json`) and keeps the user's own edits; the copy inside the installed plugin
   is only a fallback. A library change reaches users once it is on `main`, without a plugin release.
-- **Not built:** new practices going back to the shared library by themselves. Item 11 plans a push from each
-  refresh to a `library/*` branch that a pipeline checks and merges into `main`. Until then, library changes reach
-  `main` through this repository, by hand.
+- **Built (2026-12-23):** a refresh's additions go back as a pull request into `main` that the maintainer approves
+  (item 8).
 - On the maintainer's machine `library_dir` points to `library/` in this repository and `library_sync` is `false`,
   so a sync never writes into the working copy.
 
@@ -163,6 +162,19 @@ every user's runs, so the review step is what decides what reaches everyone.
 Decided on 2026-11-25 (item 11): no review step. Every run's additions merge automatically once the pipeline's
 checks pass (`library.py check` and a scan for client and person names).
 
+**Changed and built on 2026-12-23** (the user's decision): pull requests with one approver. After a refresh the user
+ticks what to send, `library.py share` pushes one branch, the user opens its pull request into `main` from a link, and
+a rule on `main` adds the maintainer as reviewer ("Back to the shared copy" in [CURRENT_SKILL.md](CURRENT_SKILL.md)).
+Into `main` and not `develop`, because every run reads the library from `main`: an approved practice needs no release.
+
+Open:
+
+- **Enforcing the approval.** The rule on `main` that adds the maintainer is optional: a project team member can still
+  push there, or complete a pull request without the maintainer's approval (colleagues outside the team can do
+  neither). Making it required would close both, but may also refuse the maintainer's own direct pushes to `main`,
+  releases included: Microsoft's docs don't say whether a required rule limited to a folder does.
+- Two colleagues who change the same practice: the second pull request conflicts, and the maintainer merges by hand.
+
 ## 9. Bundles, or linked practices only
 
 Moved here on 2026-11-24 from the feedback document's questions: "Are bundles useful, or would linked practices
@@ -182,10 +194,8 @@ item 11 and, since 2026-12-09, belongs to `harness-library-refresh`.
 - **Changed on 2026-12-09:** harness-sync no longer writes the library. It notes practices worth sharing in
   `library-candidates.md`, once after the analysis and again for the user's own changes that differ from the
   report, and `harness-library-refresh` writes the entries, only from the projects the user allows.
-- **Not built:** sending a refresh's library changes back to the plugin repository. Item 11 plans a push to a
-  `library/<user>-<date>` branch that a pipeline checks and merges into `main`, with no pull request. It belongs at
-  the end of a refresh, after its final report, so the earlier question of how to tell that the user has finished
-  no longer arises.
+- **Built (2026-12-23):** a refresh sends its library changes back to the plugin repository, after its report and
+  only what the user ticks, as a pull request (item 8).
 
 ## 12. Security check of skills inside installed plugins
 

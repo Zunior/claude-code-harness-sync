@@ -21,6 +21,9 @@ Usage:
               it the decision is for the practice at that target
   python library.py sync [--no-fetch]             # bring the shared library's new and changed entries into
                                                   # the local copy; local edits are kept
+  python library.py share                         # what the local copy has that the shared library doesn't
+  python library.py share ID...                   # send those entries as one branch, and print the page where
+                                                  # their pull request to the maintainer is opened
   python library.py marketplaces                  # the marketplaces added here, the saved team pick marked
   python library.py marketplaces --team A,B       # save the team marketplaces (team_marketplaces in config.json)
   python library.py marketplaces NAME... [--plugin P] [--fetch-to DIR]
@@ -32,7 +35,9 @@ Overrides for testing: --library DIR, --decisions FILE; CLAUDE_CONFIG_DIR moves 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import os
 import posixpath
@@ -40,8 +45,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import uuid
+from collections import Counter
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -59,6 +68,10 @@ SOURCE_FILE = SCRIPT_DIR / "library-source.json"
 BUNDLED_LIBRARY = SCRIPT_DIR.parent.parent / "library"
 SYNC_STATE = DATA_DIR / "library-sync.json"
 UPSTREAM_DIR = DATA_DIR / "library-upstream"
+# The lines a re-check changes without changing the practice (LIBRARY.md): not an edit of the user's own.
+CHECKED_LINES = re.compile(rb"(?m)^verified-(?:against|on):.*\n")
+# Azure DevOps: a repository's address, and the resource its sign-in is for (the same in every organization).
+AZURE_REPO = re.compile(r"^https://(?:[^/@\s]+@)?dev\.azure\.com/([^/\s]+)/([^/\s]+)/_git/([^/?#\s]+)/?$")
 
 REQUIRED = ["id", "title", "category", "level", "mechanism", "applies-when", "sources",
             "verified-against", "verified-on", "updated", "status"]
@@ -752,22 +765,51 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def content(data: bytes) -> str:
+    """The digest of an entry without its verified-against and verified-on lines (the first two, its frontmatter)."""
+    return digest(CHECKED_LINES.sub(b"", data, count=2))
+
+
+def shared_source(cfg: dict) -> dict:
+    """Where the shared library is: library-source.json, with library_source in config.json over it. Another
+    address drops the pull request settings with it: they belong to the repository they were written for."""
+    try:
+        src = json.loads(SOURCE_FILE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        src = {}
+    own = cfg.get("library_source") or {}
+    if own.get("url") and own["url"] != src.get("url"):
+        src.pop("pull_requests", None)
+    src.update(own)
+    return src
+
+
+def sync_state() -> dict:
+    try:
+        return json.loads(SYNC_STATE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def save_sync_state(state: dict) -> None:
+    SYNC_STATE.parent.mkdir(parents=True, exist_ok=True)
+    SYNC_STATE.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+
+
 def cmd_sync(lib: Path, cfg: dict, no_fetch: bool) -> int:
     """Bring the shared library's new and changed files into the local library folder.
 
     A file the user changed since the last sync is kept as it is (deleting it takes the shared version next
     time); files only the local copy has are kept; nothing is ever deleted. Writes library-sync.json with the
-    hash of each file as last synced, which is how a local edit is told apart from an older shared version.
+    hash of each file as last synced, which is how a local edit is told apart from an older shared version, and
+    the same without the lines a re-check changes ("content"): a file a refresh only re-checked is not an edit,
+    so it still takes the next shared version. An entry the user sent (cmd_share) and that is now shared, as it
+    was sent or as the maintainer changed it, takes the shared version too.
     """
     if cfg.get("library_sync") is False:
         print(f"Library sync is off (library_sync: false in {CONFIG_FILE}); using {lib} as it is.")
         return 0
-    src: dict = {}
-    try:
-        src = json.loads(SOURCE_FILE.read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError):
-        pass
-    src.update(cfg.get("library_source") or {})
+    src = shared_source(cfg)
     source, label, problem = None, "", ""
     if not no_fetch:
         source, label = fetch_upstream(src)
@@ -782,37 +824,43 @@ def cmd_sync(lib: Path, cfg: dict, no_fetch: bool) -> int:
         print(f"Library {lib} is the shared copy itself; nothing to sync.")
         return 0
 
-    try:
-        state = json.loads(SYNC_STATE.read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError):
-        state = {}
+    state = sync_state()
     synced: dict[str, str] = dict(state.get("files") or {})
+    contents: dict[str, str] = dict(state.get("content") or {})
+    sent: dict[str, dict] = dict(state.get("sent") or {})
     shared, local = library_files(source), library_files(lib)
     # The plugin's own copy can be older than what an earlier sync fetched: from it, only add missing files.
     add_only = source == BUNDLED_LIBRARY
     added, updated, kept, gone = [], [], [], []
     for rel, data in shared.items():
         cur = local.get(rel)
-        if cur == data:
-            synced[rel] = digest(data)
-        elif cur is None or (not add_only and synced.get(rel) == digest(cur)):
+        if synced.get(rel) == digest(data):  # also fills in "content" for a file an older version synced
+            contents[rel] = content(data)
+        same = cur is not None and content(cur) == content(data)
+        if cur == data or (same and synced.get(rel) != digest(cur)):  # the same practice; re-checked here at most
+            synced[rel], contents[rel] = digest(data), content(data)
+            sent.pop(rel, None)
+        elif cur is None or (not add_only and (
+                synced.get(rel) == digest(cur) or contents.get(rel) == content(cur)
+                or (rel not in synced and sent.get(rel, {}).get("content") == content(cur)))):
             dest = lib / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
             (added if cur is None else updated).append(rel)
-            synced[rel] = digest(data)
+            synced[rel], contents[rel] = digest(data), content(data)
+            sent.pop(rel, None)
         elif not add_only:
             kept.append(rel)
     for rel, cur in local.items():
-        if not add_only and rel not in shared and synced.get(rel) == digest(cur):
+        if not add_only and rel not in shared and (synced.get(rel) == digest(cur)
+                                                   or contents.get(rel) == content(cur)):
             gone.append(rel)
     only_local = [r for r in local if r not in shared and r not in gone]
 
     if added or updated or not (lib / "INDEX.md").exists():
         cmd_index(lib)
-    SYNC_STATE.parent.mkdir(parents=True, exist_ok=True)
-    SYNC_STATE.write_text(json.dumps({"source": label, "synced-on": date.today().isoformat(), "files": synced},
-                                     indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    save_sync_state({"source": label, "synced-on": date.today().isoformat(), "files": synced, "content": contents,
+                     "sent": sent})
 
     print(f"Library synced from {label} into {lib}: {len(added)} added, {len(updated)} updated, "
           f"{len(kept)} kept with local edits, {len(only_local)} only in the local copy.")
@@ -825,6 +873,168 @@ def cmd_sync(lib: Path, cfg: dict, no_fetch: bool) -> int:
         print(f"  kept your edits: {rel} (delete the file to take the shared version at the next sync)")
     for rel in gone:
         print(f"  no longer in the shared copy, kept here: {rel}")
+    return 0
+
+
+# ---------- share: send local entries to the shared library as a pull request ----------
+# library-source.json's "pull_requests" turns it on: "branches" is the folder the branches go into. The branch is
+# pushed with the user's own git sign-in, and the user opens the pull request on the page linked. A rule in the shared
+# repository adds the maintainer as its reviewer.
+
+def offers(lib: Path, folder: Path, state: dict) -> tuple[list[dict], int]:
+    """What the local copy has that the shared one doesn't: [{rel, id, title, new, problem, sent}], and how many
+    entries differ only because they were re-checked (nothing to send)."""
+    shared, local = library_files(folder), library_files(lib)
+    synced, contents, sent = (state.get(k) or {} for k in ("files", "content", "sent"))
+    out, checked = [], 0
+    for rel, cur in local.items():
+        data = shared.get(rel)
+        if data == cur:
+            continue
+        if data is not None and content(data) == content(cur):
+            checked += 1
+            continue
+        as_synced = synced.get(rel) == digest(cur) or contents.get(rel) == content(cur)
+        if as_synced:  # the user's copy is an older shared version, or the shared copy dropped it
+            continue
+        fm, _ = frontmatter(cur.decode("utf-8", "replace"))
+        problem = ""
+        if data is not None and synced.get(rel) != digest(data) and contents.get(rel) != content(data):
+            problem = "the shared version changed too since your last sync; sending yours would undo that change"
+        before = sent.get(rel) or {}
+        out.append({"rel": rel, "id": Path(rel).stem, "title": fm.get("title") or Path(rel).stem, "new": data is None,
+                    "problem": problem, "sent": before if before.get("content") == content(cur) else None})
+    return out, checked
+
+
+def check_problems(lib: Path, cfg: dict) -> Counter:
+    """What `check` reports for a library, without line numbers, so two states of it can be compared."""
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        cmd_check(lib, cfg)
+    return Counter(re.sub(r"(\.md):\d+:", r"\1:", ln) for ln in buf.getvalue().splitlines()
+                   if ln.strip() and " problem(s) in " not in ln)
+
+
+def create_page(url: str, branch: str, target: str, push_output: str) -> str:
+    """The page to open the pull request on: the one the server named when the branch was pushed, else built."""
+    m = re.search(r"https://\S*pullrequestcreate\S*", push_output)
+    if m:
+        return USERINFO.sub("", m.group(0))
+    a = AZURE_REPO.match(url)
+    if not a:
+        return ""
+    return (f"https://dev.azure.com/{a.group(1)}/{a.group(2)}/_git/{a.group(3)}/pullrequestcreate"
+            f"?sourceRef={quote(branch, safe='')}&targetRef={quote(target, safe='')}")
+
+
+def cmd_share(lib: Path, cfg: dict, ids: list[str]) -> int:
+    """List what the local copy could give to the shared library, or send the named entries for one pull request.
+
+    Sending makes a branch from the shared library as it is now, adds the entries, and refuses when `check` finds a
+    problem the shared library doesn't have already. INDEX.md stays out: every sync writes its own, and two open
+    requests would conflict in it. What was sent is kept in library-sync.json, so it isn't offered again.
+    """
+    if cfg.get("library_sync") is False:
+        print(f"{lib} is a working copy of the shared library (library_sync: false in {CONFIG_FILE}): commit there.")
+        return 1 if ids else 0
+    src = shared_source(cfg)
+    rules, url, target = src.get("pull_requests") or {}, src.get("url") or "", src.get("branch") or "main"
+    if not rules:
+        print(f"The shared library ({USERINFO.sub('', url) or 'none configured'}) takes no pull requests from "
+              "here. To offer an entry, send its text to the person who maintains the library.")
+        return 1 if ids else 0
+    folder, label = fetch_upstream(src)
+    if folder is None:
+        print(f"The shared library couldn't be read ({label}). To sign in once: git ls-remote {USERINFO.sub('', url)}")
+        return 1
+    state = sync_state()
+    found, checked = offers(lib, folder, state)
+    if not ids:
+        ready = [o for o in found if not o["problem"] and not o["sent"]]
+        print(f"{len(ready)} to offer to the shared library ({label}):")
+        for o in ready:
+            print(f"  {o['id']} [{'new' if o['new'] else 'changed'}] {o['title']} ({lib / o['rel']})")
+        for o in found:
+            if o["sent"]:
+                print(f"  already sent on {o['sent'].get('on', '?')}: {o['id']} (its pull request, if not opened yet: "
+                      f"{o['sent'].get('link') or 'no link'})")
+            elif o["problem"]:
+                print(f"  not offered: {o['id']}: {o['problem']}")
+        if checked:
+            print(f"  {checked} more were only re-checked: nothing to send.")
+        return 0
+
+    by_id = {o["id"]: o for o in found}
+    chosen, refused = [], []
+    for i in dict.fromkeys(ids):
+        o = by_id.get(i)
+        if o is None:
+            refused.append(f"{i}: not in the list of `share`")
+        elif o["sent"]:
+            refused.append(f"{i}: already sent on {o['sent'].get('on', '?')} ({o['sent'].get('link') or 'no link'})")
+        elif o["problem"]:
+            refused.append(f"{i}: {o['problem']}")
+        else:
+            chosen.append(o)
+    if refused:
+        print("Nothing sent.\n  " + "\n  ".join(refused))
+        return 1
+
+    new = sum(o["new"] for o in chosen)
+    title = (f"Library: {'add' if new else 'change'} \"{chosen[0]['title']}\"" if len(chosen) == 1 else
+             f"Library: {len(chosen)} entries ({new} new, {len(chosen) - new} changed)")
+    text = "\n".join(["Sent from a library refresh, after its sender ticked it.", "",
+                      *(f"- {'New' if o['new'] else 'Changed'}: {o['title']} (`{folder.name}/{o['rel']}`)"
+                        for o in chosen), "",
+                      "`library.py check` found no new problem. Once this is completed, everyone gets it with their "
+                      "next review."])
+    branch = (f"{(rules.get('branches') or 'library').strip('/')}/{date.today().isoformat()}-"
+              f"{chosen[0]['id'][:40].rstrip('-')}-{uuid.uuid4().hex[:4]}")
+    tmp = Path(tempfile.mkdtemp(prefix="library-share-"))
+    tree = tmp / "repo"
+    try:
+        r = git("worktree", "add", "-q", "--detach", str(tree), "HEAD", cwd=UPSTREAM_DIR)
+        if r.returncode != 0:
+            print(f"Nothing sent: git couldn't prepare the branch: {git_error(r)}")
+            return 1
+        there = tree / (src.get("path") or "library")
+        before = check_problems(there, cfg)
+        for o in chosen:
+            dest = there / o["rel"]
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(library_files(lib)[o["rel"]])
+        problems = check_problems(there, cfg) - before
+        if problems:
+            print("Nothing sent: the shared library would no longer pass its check:\n  " + "\n  ".join(problems))
+            return 1
+        who = [] if git("config", "user.email", cwd=tree).stdout.strip() else \
+            ["-c", "user.name=harness-sync", "-c", "user.email=harness-sync@example.invalid"]
+        r = git("add", "--", *[str(there / o["rel"]) for o in chosen], cwd=tree)
+        if r.returncode == 0:
+            r = git(*who, "commit", "-q", "-m", title, "-m", text, cwd=tree)
+        if r.returncode == 0:
+            r = git("push", "origin", f"HEAD:refs/heads/{branch}", cwd=tree)
+        if r.returncode != 0:
+            print(f"Nothing sent: git: {git_error(r)}")
+            return 1
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"Nothing sent: git failed ({type(e).__name__})")
+        return 1
+    finally:
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            remove_tree(tmp)
+            git("worktree", "prune", cwd=UPSTREAM_DIR)
+
+    page = create_page(url, branch, target, r.stderr)
+    state["sent"] = {**(state.get("sent") or {}), **{o["rel"]: {
+        "content": content(library_files(lib)[o["rel"]]), "on": date.today().isoformat(), "branch": branch,
+        "link": page} for o in chosen}}
+    save_sync_state(state)
+    print(f"Sent {len(chosen)} to the shared library, on branch {branch}: {', '.join(o['id'] for o in chosen)}")
+    print((f"One step is left. Open this page and press Create: {page}\n" if page else
+           f"One step is left. Open a pull request from {branch} into {target} on the repository's site.\n")
+          + "It reaches everyone once the library's maintainer has approved and completed it.")
     return 0
 
 
@@ -1221,6 +1431,8 @@ def main() -> int:
     p_d.add_argument("--item", help="one use of the practice, decided on its own (the instruction a check is for)")
     p_s = sub.add_parser("sync")
     p_s.add_argument("--no-fetch", action="store_true", help="use the installed plugin's copy, don't run git")
+    p_sh = sub.add_parser("share")
+    p_sh.add_argument("ids", nargs="*", metavar="ID", help="entries to send; none lists what could be sent")
     p_mk = sub.add_parser("marketplaces")
     p_mk.add_argument("names", nargs="*", help="marketplaces whose plugins and skills to list")
     p_mk.add_argument("--plugin", help="only this plugin")
@@ -1246,6 +1458,8 @@ def main() -> int:
         return cmd_bundle(lib, dec, args.id, args.target)
     if args.cmd == "sync":
         return cmd_sync(lib, cfg, args.no_fetch)
+    if args.cmd == "share":
+        return cmd_share(lib, cfg, args.ids)
     if args.cmd == "marketplaces":
         return cmd_marketplaces(lib, cfg, args.names, args.plugin, args.fetch_to, args.team)
     return cmd_decide(lib, dec, args.id, args.target, args.status, args.reason, args.item)

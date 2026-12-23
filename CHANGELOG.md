@@ -3,6 +3,15 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
+## Unreleased
+
+- harness-library-refresh can now send what it added to everyone, where the shared library takes pull requests (the
+  team's does). After its report you tick the practices to share and press Create on the page it links; they go to
+  the library's maintainer as one pull request, and reach everyone once it is approved. Nothing is sent without your
+  tick.
+- The library sync no longer takes a practice that a refresh only re-checked for your own edit. Until now such a
+  practice stayed at its old text when the shared one changed.
+
 ## 0.7.0 — 2026-12-23
 
 - harness-sync's security check now warns when a guard hook can't start because its program isn't on your computer,

@@ -34,7 +34,7 @@ Out of scope:
 | Skill                      | Does                                                                                     | Writes |
 |----------------------------|------------------------------------------------------------------------------------------|--------|
 | `/harness-sync`            | asks which projects it may scan, reviews their harnesses, publishes a proposal report, applies what the user confirms, records decisions, notes practices worth sharing | harness files (confirmed changes only), the project pick, decisions, state, log, `library-candidates.md`; never the library |
-| `/harness-library-refresh` | experimental: asks which of the projects picked in harness-sync may give practices to the library and which marketplaces are the team's, writes those practices and the docs' new practices, keeps a skill card for each useful skill in the team's marketplaces, re-verifies entries against new Claude Code releases; stops when harness-sync never ran; built to run unattended | library, `library-candidates.md` (removes what it handled), new `private_terms` and the team marketplaces in `config.json`, log; its report is a private artifact ("Harness library refresh YYYY-MM-DD") |
+| `/harness-library-refresh` | experimental: asks which of the projects picked in harness-sync may give practices to the library and which marketplaces are the team's, writes those practices and the docs' new practices, keeps a skill card for each useful skill in the team's marketplaces, re-verifies entries against new Claude Code releases; stops when harness-sync never ran; built to run unattended; after its report the user can tick additions to send to the shared library | library, `library-candidates.md` (removes what it handled), new `private_terms` and the team marketplaces in `config.json`, log; for ticked additions a branch and a pull request in the shared repository; its report is a private artifact ("Harness library refresh YYYY-MM-DD") |
 | `/harness-sync-advanced`   | the same run as `/harness-sync` with `--advanced` (added 2026-12-18): part 2 of the report proposes the advanced practices instead of counting them, and maps each place's instructions and the checks behind them; only the user starts it (`disable-model-invocation`), and it adds nothing else | what `/harness-sync` writes |
 
 ## Files
@@ -85,7 +85,7 @@ writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 | `~/.claude/harness-sync/decisions.jsonl`           | which practice was applied or declined where, and why          | no            |
 | `~/.claude/harness-sync/log.md`                    | run history, with each run's report link                       | no            |
 | `~/.claude/harness-sync/library/`                  | the user's library copy (the default `library_dir`)            | its entries are the shared ones plus the user's own |
-| `~/.claude/harness-sync/library-sync.json`, `library-upstream/` | the last library sync: file hashes, and the fetched shared copy | no   |
+| `~/.claude/harness-sync/library-sync.json`, `library-upstream/` | the last library sync: file hashes, what was sent, and the fetched shared copy | no |
 | private Claude artifacts "Harness sync report YYYY-MM-DD" | one report per run; `~/.claude/harness-sync/reports/` when no artifact can be published | no |
 
 ## How a run works
@@ -532,8 +532,30 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   copy inside the installed plugin is used, and only missing files are added from it, because it can be older
   than the last fetch. A library change therefore reaches every user at their next run, with no plugin
   release. `library_sync: false` turns it off, for a library folder that is a clone of the shared repository.
-  Entries a refresh adds stay in the local copy: pushing them back (item 11 in
-  [FUTURE_SUGGESTIONS.md](FUTURE_SUGGESTIONS.md)) is not built yet.
+  Since 2026-12-23 a file that only a re-check changed (`verified-against`, `verified-on`) is not taken for the user's
+  own edit: a refresh touches those lines in every practice, and such files would never have taken a shared change
+  again.
+- **Back to the shared copy** (built 2026-12-23; the user's decision that day, replacing the automatic merge of item
+  11 in [FUTURE_SUGGESTIONS.md](FUTURE_SUGGESTIONS.md)). After a refresh's report the user ticks which additions to
+  send. `library.py share <id>...` makes one branch, `library/<date>-<first id>-<4 characters>`, from the shared `main`,
+  with only those entries, and one pull request into `main`.
+  - **The maintainer decides.** A rule on `main` ("Automatically included reviewers", limited to `/library/*`) adds the
+    maintainer to every pull request that changes the library, however it was opened. It is optional, so the
+    maintainer can still push releases to `main`. An approved pull request reaches everyone at their next run, with no
+    plugin release; a rejected one stays in the sender's copy.
+  - **What is sent:** new entries and the user's changes. Not offered: entries only re-checked, entries already sent
+    and unchanged since, and entries whose shared version changed too since the last sync (sending them would undo
+    that change).
+  - **Checked first:** the shared library with the additions must have no problem in `library.py check` that it
+    doesn't have without them, so private terms, paths and secrets never leave the machine, and a practice whose
+    requirement only exists locally is refused.
+  - **`INDEX.md` stays out:** each sync writes its own, and open pull requests would conflict in it. The maintainer
+    runs `library.py index` after merging `main` into `develop`.
+  - **One way for everyone** (the user's decision, 2026-12-23): git's stored login pushes the branch, and the script
+    prints the page where the user presses Create. Nothing else has to be installed or signed in; an earlier form that
+    opened the pull request with the Azure command line was dropped the same day.
+  - **Off** where `library-source.json` has no `pull_requests`, where `library_source` in `config.json` names another
+    address without them, and with `library_sync: false` (the maintainer commits in the repository).
 
 ## Safety rails
 
@@ -542,7 +564,8 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 - Nothing in a harness changes until the user has checked the report and answered yes to "Are you sure you want
   to start the adjustments?".
 - It never writes `~/.claude.json` and never prints credential values; the scripts print names only.
-- No commits or pushes; the report lists repos with uncommitted harness changes.
+- No commits or pushes in the user's repositories; the report lists repos with uncommitted harness changes. The one push
+  is a refresh's: the library entries the user ticked, on a branch of the shared library (since 2026-12-23).
 - Each project's own rules on editing its harness are followed. An edit in a folder outside the session asks for
   permission each time. `/add-dir` or `--add-dir` in the terminal CLI skips those prompts, but the VS Code extension
   has no `/add-dir`. Never bypass mode.
@@ -567,6 +590,7 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 | `library.py bundle ID --target T`                  | a bundle's members in apply order and what the target has   |
 | `library.py decide ID TARGET STATUS [--reason R] [--item I]` | record a decision on a practice or a skill card, or on one item of it (the instruction a check is for) |
 | `library.py sync [--no-fetch]`                     | bring the shared library into the local copy (`--no-fetch`: the plugin's own copy only) |
+| `library.py share [ID...]`                         | what the local copy could give to the shared library; with ids, send those as one pull request |
 | `library.py marketplaces [--team A,B]`             | the marketplaces added on the machine, the team's marked; `--team` saves the team's pick |
 | `library.py marketplaces NAME... [--plugin P] [--fetch-to DIR]` | each plugin's skills, the file to read and the covering card; `--fetch-to` reads the marketplace's repository as it is now and plugins kept in their own repository |
 | `security.py [--selected \| --project P] [--json] [--all-plugins]` | security check of the user level, the picked projects (or every project, or one) and the installed plugins from other catalogs, worst first; `--all-plugins` also checks plugin versions an earlier run checked |
@@ -711,3 +735,10 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   from the full files, and the map's proposals applied.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel button; a full run of either skill with the pick.
+- 2026-12-23: additions go to the shared library as a pull request (`library.py share`, step 7 of the refresh), and the
+  sync tells a re-check from an edit. `tests/python/test_library_share.py` runs both against a local git repository:
+  the list, the branch's content, the page to open, a refused push, private text, a missing requirement, and the sync
+  after an approval. In Azure DevOps, with a test entry: the branch was sent, the page filled in the title and the
+  text from the commit, pressing Create there added the maintainer from the rule, and the pull request was closed
+  without merging. Not tried yet: a pull request from a colleague outside the project team (and the email to the
+  maintainer), and the step in a real refresh.

@@ -38,6 +38,9 @@ remote is `plugin.harness-sync` in the `<project>` Azure DevOps project, and the
 - Follow `skills/harness-sync/LIBRARY.md`. Never hand-edit `library/INDEX.md`.
 - After any library change: `python skills/harness-sync/library.py check` (must report 0 problems), then
   `python skills/harness-sync/library.py index`.
+- Colleagues' additions come as pull requests into `main` (`library.py share`). An optional rule on `main` adds the
+  maintainer as reviewer when `library/` changes; only the user approves or completes one.
+  Afterwards merge `origin/main` into `develop` and run `index`: the pull requests leave `INDEX.md` out.
 
 ## Checks
 - The scripts' tests: `python -m unittest discover -s tests/python` (standard library only). They run every script

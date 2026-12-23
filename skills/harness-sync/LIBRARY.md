@@ -40,11 +40,19 @@ Everything else stays in `~/.claude/harness-sync/`.
 with `library.py sync`: it shallow-clones or updates that branch into `~/.claude/harness-sync/library-upstream/`
 and copies new and changed files into the library folder, then regenerates `INDEX.md`. A file the user changed
 since the last sync is kept (deleting it takes the shared version at the next sync), files only the local copy
-has stay, and nothing is deleted; `library-sync.json` holds the hash of each file as last synced. When git can't
-reach the shared copy, the copy inside the installed plugin is used, and from it only missing files are added,
-because it can be older than the last fetch. A library folder that is itself a clone of the shared repository
-(the maintainer's) sets `library_sync: false` in config.json. Entries a run adds stay in the local copy until
-they are pushed back to the shared copy (not built yet).
+has stay, and nothing is deleted; `library-sync.json` holds the hash of each file as last synced. A new
+`verified-against` or `verified-on` alone is not a change: such a file still takes the next shared version. When
+git can't reach the shared copy, the copy inside the installed plugin is used, and from it only missing files are
+added, because it can be older than the last fetch. A library folder that is itself a clone of the shared repository
+(the maintainer's) sets `library_sync: false` in config.json.
+
+**Back to the shared copy.** Entries a run adds stay in the local copy until the user sends them: `library.py share`
+lists them, and `library.py share <id>...` sends the named ones as one branch and prints the page where the user opens
+its pull request into the shared branch. It refuses when `check` would find a new problem there, and leaves `INDEX.md`
+out, because each sync writes its own. `pull_requests` in `library-source.json` turns this on and names the folder for
+the branches; without it the shared copy takes no pull requests. The shared repository adds the maintainer as reviewer
+with a rule of its own (in Azure DevOps "Automatically included reviewers" on the shared branch, limited to the library
+folder; set as optional, it doesn't stop the maintainer's own pushes).
 
 ## Entry format
 
