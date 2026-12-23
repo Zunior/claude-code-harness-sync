@@ -3,7 +3,7 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
-## Unreleased
+## 0.8.0 — 2026-12-23
 
 - harness-library-refresh can now send what it added to everyone, where the shared library takes pull requests (the
   team's does). After its report you tick the practices to share and press Create on the page it links; they go to

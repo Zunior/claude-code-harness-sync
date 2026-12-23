@@ -1,6 +1,6 @@
 {
   "name": "harness",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Review and improve your Claude Code harnesses (the user level, Claude Desktop and every project's CLAUDE.md, rules, skills, agents, hooks, settings and memory) against the current official docs and a shared practice library. You get a proposal report first; changes are applied only after you confirm them, and a second skill keeps the library current with new Claude Code releases.",
   "author": {
     "name": "Sasa Popovic",
