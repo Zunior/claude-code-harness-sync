@@ -462,7 +462,7 @@ broken. Built the same day, as the first piece of that work.
   output unless it fails, and warning with a way out needs a commit-msg hook as well. A script run only by hand: a
   rule with nothing that runs it.
 - **Not checked, on purpose.** "An idea not built yet goes to FUTURE_SUGGESTIONS.md" and "update the feedback
-  document" need judgment (the docs finding names the feedback document). "Don't also install the plugin on this
+  document" need judgment (the second rule was removed on 2026-12-23). "Don't also install the plugin on this
   machine" is about the machine, not the repository.
 - **Found by the new tests, fixed the same day.** Three places where a value could be printed, against the
   scripts' first promise. Their tests now run.

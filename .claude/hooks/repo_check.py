@@ -93,8 +93,7 @@ def check_docs(changed: list[str]) -> list[str]:
     touched = [f for f in changed if f.startswith(BEHAVIOUR)]
     if touched and DOCS not in changed:
         return [f"Skill files changed ({short(touched)}) but {DOCS} did not. When how a skill behaves changed, "
-                f"update it, and the feedback document when what a colleague sees changes; when it didn't, say "
-                f"\"no docs change needed\" and why."]
+                f"update it; when it didn't, say \"no docs change needed\" and why."]
     return []
 
 

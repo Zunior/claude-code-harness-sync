@@ -30,8 +30,6 @@ remote is `plugin.harness-sync` in the `<project>` Azure DevOps project, and the
 ## Keep in step
 - A change to how a skill behaves also updates `docs/CURRENT_SKILL.md`. An idea or decision that isn't built yet
   goes to `docs/FUTURE_SUGGESTIONS.md`.
-- When the flow a colleague would see changes, update the feedback document too:
-  https://claude.ai/artifact/HJGkSDkFE99rLN27ZMeyFS
 - Skill text stays generic: no client, project or person names, no absolute paths. It is meant to be shared.
 
 ## Library
