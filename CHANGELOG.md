@@ -3,7 +3,7 @@
 What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
 an installed plugin updates when it changes.
 
-## Unreleased
+## 0.7.0 — 2026-12-23
 
 - harness-sync's security check now warns when a guard hook can't start because its program isn't on your computer,
   and on Windows when `python` or `python3` may be only a shortcut to the Microsoft Store. It looks the program up
