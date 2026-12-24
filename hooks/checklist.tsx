@@ -11,9 +11,10 @@ import type { Checklist, ChecklistItem } from '../types'
 // at any width, and typing a command counts as asking. So typing one of the skills' commands opens the pane, with a line
 // saying what comes, and the tool's call fills it. An id the person opened before is then drawn from 110 columns.
 const PANE = 'checklist'
-const TOOL = 'mcp__harness__checklist'
-const COMMANDS = ['harness-sync', 'harness-sync-advanced', 'harness-library-refresh', 'company-plugins'].map(name => `harness:${name}`)
-const CHECKLIST = { plugin: 'harness', key: 'checklist', id: PANE } as const
+const TOOL = 'mcp__harness-toolkit__checklist'
+const COMMANDS = ['scan-and-repair', 'scan-and-repair-advanced', 'library-update', 'show-company-plugins']
+  .map(name => `harness-toolkit:${name}`)
+const CHECKLIST = { plugin: 'harness-toolkit', key: 'checklist', id: PANE } as const
 const COMING = 'The checklist opens here as soon as Claude has the list.'
 const PLACEHOLDER = '1 3 5, 2-4, +2 -3, all, none; ok to confirm'
 // A terminal on the classic layout passes no clicks to a pane; the fullscreen layout does. The keys work in both.

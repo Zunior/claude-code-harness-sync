@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Instructions and the checks behind them, for an advanced harness-sync run (read-only; never prints a value).
+"""Instructions and the checks behind them, for an advanced scan-and-repair run (read-only; never prints a value).
 
 A harness steers Claude with instructions before it acts (CLAUDE.md, rules files) and catches its mistakes with
 checks after it acts (hooks, permission rules, a reviewer subagent). For the user level and each picked project

@@ -1,4 +1,4 @@
-"""Tests for skills/harness-sync/library.py: sync (the shared library into the local copy) and share (local entries
+"""Tests for skills/scan-and-repair/library.py: sync (the shared library into the local copy) and share (local entries
 to the shared library, as a branch and the page that opens its pull request).
 
 The shared repository is a bare git repository inside the sandbox. It is configured under a dev.azure.com address,

@@ -4,7 +4,7 @@ import type { TestBody } from 'claude-code/testing'
 // The call waits for the person through `$.ui.open` with `wait`; here `engine` answers for Claude Code, with the close the
 // person's press would bring. The presses themselves are tested on the mounted pane.
 
-const TOOL = 'mcp__harness__checklist'
+const TOOL = 'mcp__harness-toolkit__checklist'
 const ID = 'checklist'
 const ITEMS = [
   { id: 'a', label: 'alpha', detail: 'C:/work/alpha', picked: true },
@@ -20,7 +20,7 @@ const LIST = {
 
 function pane(surface: 'terminal' | 'vscode', bodyRows = 20) {
   return {
-    plugin: 'harness',
+    plugin: 'harness-toolkit',
     component: 'Pane',
     requestId: ID,
     surface,
@@ -67,7 +67,7 @@ function engine(on: Parameters<TestBody>[1], seed?: Stored, screen: { columns?: 
   on('command.run', () => ({ text: '' }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('tool.register', (_, e) => ({ value: { tool: `mcp__harness__${e.name}` } }))
+  on('tool.register', (_, e) => ({ value: { tool: `mcp__harness-toolkit__${e.name}` } }))
   on('state.get', (_, e) => ({ value: store.get(at(e.key, e.id)) ?? { value: undefined, version: 0 } }))
   on('state.set', (_, e) => {
     const version = (store.get(at(e.key, e.id))?.version ?? 0) + 1
@@ -278,11 +278,11 @@ test('typing ok confirms with the ticks in list order', async ($, on) => {
 
 // A terminal too narrow for a pane Claude opens: the command the person typed opens it, and the call fills it.
 
-for (const command of ['harness-sync', 'harness-sync-advanced', 'harness-library-refresh', 'company-plugins']) {
-  test(`narrow terminal: typing /harness:${command} opens the pane, and the call fills it and waits`, async ($, on) => {
+for (const command of ['scan-and-repair', 'scan-and-repair-advanced', 'library-update', 'show-company-plugins']) {
+  test(`narrow terminal: typing /harness-toolkit:${command} opens the pane, and the call fills it and waits`, async ($, on) => {
     const kit = engine(on, undefined, { columns: 90, answer: { picked: ['c'] } })
     await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-    await kit.type($, `harness:${command}`)
+    await kit.type($, `harness-toolkit:${command}`)
     expect(kit.isOpen()).toBe(true)
     expect(kit.stored()).toBeNull()
     const ui = await $.ui.mount(pane('terminal'))
@@ -300,14 +300,14 @@ test('other commands open nothing, nor does one that was not typed in a terminal
   const kit = engine(on, undefined, { columns: 90 })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await kit.type($, 'compact')
-  await kit.type($, 'harness:harness-sync', 'sdk')
+  await kit.type($, 'harness-toolkit:scan-and-repair', 'sdk')
   expect(kit.opens).toEqual([])
 })
 
 test('a turn that ends without a list closes the pane; the end of a subagent does not', async ($, on) => {
   const kit = engine(on, undefined, { columns: 90 })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await kit.type($, 'harness:harness-sync')
+  await kit.type($, 'harness-toolkit:scan-and-repair')
   await kit.endTurn($, 'agent-1')
   expect(kit.isOpen()).toBe(true)
   await kit.endTurn($)
@@ -318,7 +318,7 @@ test('a command typed while a list waits leaves the list alone, and a second cal
   const kit = engine(on, LIST, { columns: 200 })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   kit.open()
-  await kit.type($, 'harness:harness-sync')
+  await kit.type($, 'harness-toolkit:scan-and-repair')
   expect(kit.stored()).toEqual(LIST)
   await kit.endTurn($)
   expect(kit.isOpen()).toBe(true)

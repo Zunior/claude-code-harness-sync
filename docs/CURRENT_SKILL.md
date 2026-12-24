@@ -1,17 +1,40 @@
-# Harness Sync: current skill
+# Harness Toolkit: current skill
 
-As of 2026-12-21 (project pick, library writes moved to the refresh, the checklist panel, skill cards for the
-team's marketplaces, the `/company-plugins` skill, the guardrail coverage check, answers ticked and sent from the
+As of 2026-12-21 (project pick, library writes moved to the library update, the checklist panel, skill cards for the
+team's marketplaces, the `/show-company-plugins` skill, the guardrail coverage check, answers ticked and sent from the
 report, basic and advanced runs, the map of instructions and checks, the security check of installed plugins, and
 22 more secret formats and four MCP checks; docs and changelog last checked up to 2.1.331).
 
-Harness Sync is a pair of Claude Code skills, published as the `harness` plugin in the team's dev catalog
-(`team-marketplace-dev`; commands `/harness:harness-sync` and `/harness:harness-library-refresh`; named
-`harness-sync` until 2026-11-26), that improve a user's **existing harnesses as they are**:
+Harness Toolkit is a pair of Claude Code skills, published as the `harness-toolkit` plugin in the team's dev catalog
+(`team-marketplace-dev`; commands `/harness-toolkit:scan-and-repair` and `/harness-toolkit:library-update`; see
+[Names](#names) for the earlier ones), that improve a user's **existing harnesses as they are**:
 the user level (`~/.claude`), the Claude Desktop config, and the projects the user picks. It checks them against
 the current official docs and a library of good practices, publishes a report of proposed changes per target,
 and applies only what the user confirms after checking it. Ideas outside this scope are in
 [FUTURE_SUGGESTIONS.md](FUTURE_SUGGESTIONS.md).
+
+## Names
+
+The plugin and its skills were renamed on 2026-12-24, at the user's request:
+
+| Now                        | Before                                          |
+|----------------------------|-------------------------------------------------|
+| plugin `harness-toolkit`   | `harness` (and `harness-sync` until 2026-11-26) |
+| `scan-and-repair`          | `harness-sync`                                  |
+| `scan-and-repair-advanced` | `harness-sync-advanced`                         |
+| `library-update`           | `harness-library-refresh`                       |
+
+- **Kept:** the data folder `~/.claude/harness-sync/`, so nobody loses their settings, decisions or history; the
+  repositories `plugin.harness-sync` and `claude-code-harness-sync`.
+- **Not possible:** `claude-harness`. Claude Code reserves plugin names that start with `claude-` for Anthropic, and
+  `claude plugin validate` fails for such a plugin and for a catalog that lists it. An `&` in a skill's name works,
+  but isn't documented, so the names use `and`.
+- **Users who have the plugin** move over through the `renames` list in each catalog's `marketplace.json`: they update
+  the catalog and install `harness-toolkit` once, and it replaces the old entry, settings included. Tried with a
+  throwaway catalog on 2.1.355: `claude plugin update` finds neither name before that. Skills have no such list, so
+  the old commands stop working.
+- The dated notes under Status, the older items in [FUTURE_SUGGESTIONS.md](FUTURE_SUGGESTIONS.md) and the released
+  versions in the changelog keep the names of their time.
 
 ## Scope
 
@@ -31,11 +54,11 @@ Out of scope:
 
 ## The skills
 
-| Skill                      | Does                                                                                     | Writes |
-|----------------------------|------------------------------------------------------------------------------------------|--------|
-| `/harness-sync`            | asks which projects it may scan, reviews their harnesses, publishes a proposal report, applies what the user confirms, records decisions, notes practices worth sharing | harness files (confirmed changes only), the project pick, decisions, state, log, `library-candidates.md`; never the library |
-| `/harness-library-refresh` | experimental: asks which of the projects picked in harness-sync may give practices to the library and which marketplaces are the team's, writes those practices and the docs' new practices, keeps a skill card for each useful skill in the team's marketplaces, re-verifies entries against new Claude Code releases; stops when harness-sync never ran; built to run unattended; after its report the user can tick additions to send to the shared library | library, `library-candidates.md` (removes what it handled), new `private_terms` and the team marketplaces in `config.json`, log; for ticked additions a branch and a pull request in the shared repository; its report is a private artifact ("Harness library refresh YYYY-MM-DD") |
-| `/harness-sync-advanced`   | the same run as `/harness-sync` with `--advanced` (added 2026-12-18): part 2 of the report proposes the advanced practices instead of counting them, and maps each place's instructions and the checks behind them; only the user starts it (`disable-model-invocation`), and it adds nothing else | what `/harness-sync` writes |
+| Skill                       | Does                                                                                     | Writes |
+|-----------------------------|------------------------------------------------------------------------------------------|--------|
+| `/scan-and-repair`          | asks which projects it may scan, reviews their harnesses, publishes a proposal report, applies what the user confirms, records decisions, notes practices worth sharing | harness files (confirmed changes only), the project pick, decisions, state, log, `library-candidates.md`; never the library |
+| `/library-update`           | experimental: asks which of the projects picked in scan-and-repair may give practices to the library and which marketplaces are the team's, writes those practices and the docs' new practices, keeps a skill card for each useful skill in the team's marketplaces, re-verifies entries against new Claude Code releases; stops when scan-and-repair never ran; built to run unattended; after its report the user can tick additions to send to the shared library | library, `library-candidates.md` (removes what it handled), new `private_terms` and the team marketplaces in `config.json`, log; for ticked additions a branch and a pull request in the shared repository; its report is a private artifact ("Library update YYYY-MM-DD") |
+| `/scan-and-repair-advanced` | the same run as `/scan-and-repair` with `--advanced` (added 2026-12-18): part 2 of the report proposes the advanced practices instead of counting them, and maps each place's instructions and the checks behind them; only the user starts it (`disable-model-invocation`), and it adds nothing else | what `/scan-and-repair` writes |
 
 ## Files
 
@@ -46,8 +69,9 @@ The skills and the library live in this repository, pushed on 2026-11-26 to `plu
 
 The public GitHub copy (`Zunior/claude-code-harness-sync`, built from `main` and `develop` without the company's
 own parts) installs through `.claude-plugin/marketplace.json`, a catalog of this one plugin:
-`/plugin marketplace add Zunior/claude-code-harness-sync`, then `/plugin install harness@claude-code-harness-sync`.
-The skills run their scripts as `python`, or as `python3` where only that is found (many macOS and Linux machines).
+`/plugin marketplace add Zunior/claude-code-harness-sync`, then
+`/plugin install harness-toolkit@claude-code-harness-sync`. The skills run their scripts as `python`, or as `python3`
+where only that is found (many macOS and Linux machines).
 
 On the maintainer's machine, `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json` names this folder, so every
 session loads the plugin from the working copy, panel included (since 2026-12-14; before, the skills came through
@@ -55,38 +79,38 @@ directory junctions in `~/.claude/skills` and the panel never loaded there);
 `library_dir` in `~/.claude/harness-sync/config.json` points to `library/` here, and `library_sync` is `false` so a sync never
 writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 
-| Path                                               | Contents                                                       | Shared later? |
-|----------------------------------------------------|----------------------------------------------------------------|---------------|
-| `skills/harness-sync/SKILL.md`                     | the procedure                                                  | yes           |
-| `skills/harness-sync/LIBRARY.md`                   | library entry format and rules                                 | yes           |
-| `skills/harness-sync/inventory.py`                 | the projects to pick and the saved pick; inventory of the picked harnesses; change snapshot | yes |
-| `skills/harness-sync/changelog.py`                 | harness-related changelog lines since the last run             | yes           |
-| `skills/harness-sync/library.py`                   | library lint, index, sync, decisions, dependencies, bundles    | yes           |
-| `skills/harness-sync/library-source.json`          | where the shared library is: repository URL, branch, folder    | yes           |
-| `skills/harness-sync/security.py`                  | read-only security check of every harness; never prints values | yes           |
-| `skills/harness-sync/checks.py`                    | read-only lists for an advanced run: each place's checks, its instruction files and the lines a program might check, feedback memories; never prints values | yes |
-| `skills/harness-sync/report-answers.js`            | the report's tick boxes, notes and Send, inlined in each report | yes          |
-| `skills/harness-sync-advanced/SKILL.md`            | starts harness-sync with `--advanced`; only the user starts it | yes           |
-| `skills/harness-library-refresh/SKILL.md`          | the refresh procedure                                          | yes           |
-| `hooks/hooks.json`, `hooks/checklist.tsx`          | the checklist panel (a plugin mod) the skills ask with         | yes           |
-| `types/index.d.ts`                                 | the panel's state contract, named in `plugin.json`             | yes           |
-| `tests/checklist.test.tsx`                         | the panel's tests (`claude plugin test .`)                     | yes           |
-| `tests/python/`                                    | the scripts' tests (`python -m unittest discover -s tests/python`): each script runs in a temporary home folder; `support.py` holds the sandbox | yes |
-| `.claude/settings.json`, `.claude/hooks/repo_check.py` | this repository's own checks: a Stop hook that runs `repo_check.py` (the rules of `.claude/CLAUDE.md` a program can test), and a prompt before `.claude-plugin/plugin.json` is edited | yes (not loaded by the plugin) |
-| `library/`                                         | practices, `bundles/`, `skill-cards/`, generated `INDEX.md`    | yes           |
-| `.claude-plugin/plugin.json`, `README.md`          | plugin manifest and overview                                   | yes           |
-| `.claude-plugin/marketplace.json`                  | a catalog of this one plugin, to install it from the repository | yes          |
-| `CHANGELOG.md`                                     | what changed in each release                                   | yes           |
-| `docs/screenshot.png`                              | the README's picture: a sample report with made-up projects    | yes           |
-| `.claude/CLAUDE.md`                                | instructions for working on this repository                    | yes (not loaded by the plugin) |
-| `~/.claude/harness-sync/config.json`               | extra projects, folders to scan, excludes, library location, private terms and hosts, the team marketplaces (`team_marketplaces`) | no |
-| `~/.claude/harness-sync/state.json`                | last run, changelog version, the project pick, file fingerprint snapshot (no content) | no |
-| `~/.claude/harness-sync/library-candidates.md`     | practices harness-sync noted, one section per project or source, waiting for the refresh | no (the refresh writes the allowed ones as entries) |
-| `~/.claude/harness-sync/decisions.jsonl`           | which practice was applied or declined where, and why          | no            |
-| `~/.claude/harness-sync/log.md`                    | run history, with each run's report link                       | no            |
-| `~/.claude/harness-sync/library/`                  | the user's library copy (the default `library_dir`)            | its entries are the shared ones plus the user's own |
+| Path                                                            | Contents                                                       | Shared later? |
+|-----------------------------------------------------------------|----------------------------------------------------------------|---------------|
+| `skills/scan-and-repair/SKILL.md`                               | the procedure                                                  | yes           |
+| `skills/scan-and-repair/LIBRARY.md`                             | library entry format and rules                                 | yes           |
+| `skills/scan-and-repair/inventory.py`                           | the projects to pick and the saved pick; inventory of the picked harnesses; change snapshot | yes |
+| `skills/scan-and-repair/changelog.py`                           | harness-related changelog lines since the last run             | yes           |
+| `skills/scan-and-repair/library.py`                             | library lint, index, sync, decisions, dependencies, bundles    | yes           |
+| `skills/scan-and-repair/library-source.json`                    | where the shared library is: repository URL, branch, folder    | yes           |
+| `skills/scan-and-repair/security.py`                            | read-only security check of every harness; never prints values | yes           |
+| `skills/scan-and-repair/checks.py`                              | read-only lists for an advanced run: each place's checks, its instruction files and the lines a program might check, feedback memories; never prints values | yes |
+| `skills/scan-and-repair/report-answers.js`                      | the report's tick boxes, notes and Send, inlined in each report | yes          |
+| `skills/scan-and-repair-advanced/SKILL.md`                      | starts scan-and-repair with `--advanced`; only the user starts it | yes           |
+| `skills/library-update/SKILL.md`                                | the library update procedure                                          | yes           |
+| `hooks/hooks.json`, `hooks/checklist.tsx`                       | the checklist panel (a plugin mod) the skills ask with         | yes           |
+| `types/index.d.ts`                                              | the panel's state contract, named in `plugin.json`             | yes           |
+| `tests/checklist.test.tsx`                                      | the panel's tests (`claude plugin test .`)                     | yes           |
+| `tests/python/`                                                 | the scripts' tests (`python -m unittest discover -s tests/python`): each script runs in a temporary home folder; `support.py` holds the sandbox | yes |
+| `.claude/settings.json`, `.claude/hooks/repo_check.py`          | this repository's own checks: a Stop hook that runs `repo_check.py` (the rules of `.claude/CLAUDE.md` a program can test), and a prompt before `.claude-plugin/plugin.json` is edited | yes (not loaded by the plugin) |
+| `library/`                                                      | practices, `bundles/`, `skill-cards/`, generated `INDEX.md`    | yes           |
+| `.claude-plugin/plugin.json`, `README.md`                       | plugin manifest and overview                                   | yes           |
+| `.claude-plugin/marketplace.json`                               | a catalog of this one plugin, to install it from the repository | yes          |
+| `CHANGELOG.md`                                                  | what changed in each release                                   | yes           |
+| `docs/screenshot.png`                                           | the README's picture: a sample report with made-up projects    | yes           |
+| `.claude/CLAUDE.md`                                             | instructions for working on this repository                    | yes (not loaded by the plugin) |
+| `~/.claude/harness-sync/config.json`                            | extra projects, folders to scan, excludes, library location, private terms and hosts, the team marketplaces (`team_marketplaces`) | no |
+| `~/.claude/harness-sync/state.json`                             | last run, changelog version, the project pick, file fingerprint snapshot (no content) | no |
+| `~/.claude/harness-sync/library-candidates.md`                  | practices scan-and-repair noted, one section per project or source, waiting for the library update | no (the library update writes the allowed ones as entries) |
+| `~/.claude/harness-sync/decisions.jsonl`                        | which practice was applied or declined where, and why          | no            |
+| `~/.claude/harness-sync/log.md`                                 | run history, with each run's report link                       | no            |
+| `~/.claude/harness-sync/library/`                               | the user's library copy (the default `library_dir`)            | its entries are the shared ones plus the user's own |
 | `~/.claude/harness-sync/library-sync.json`, `library-upstream/` | the last library sync: file hashes, what was sent, and the fetched shared copy | no |
-| private Claude artifacts "Harness sync report YYYY-MM-DD" | one report per run; `~/.claude/harness-sync/reports/` when no artifact can be published | no |
+| private Claude artifacts "Harness scan report YYYY-MM-DD"       | one report per run; `~/.claude/harness-sync/reports/` when no artifact can be published | no |
 
 ## How a run works
 
@@ -102,7 +126,7 @@ Either mode runs **basic** or **advanced** (built 2026-12-18; FUTURE_SUGGESTIONS
 needs everything: a library practice is `baseline` or `advanced` (`tier` in its frontmatter). A basic run, the
 default, proposes the baseline practices and everything that isn't a library practice (security findings, the
 sweep, shared skills, the suggestion's own items, docs changes); it doesn't read the advanced entries in full,
-only counts from `INDEX.md` those that apply. `--advanced`, which `/harness-sync-advanced` passes, also proposes
+only counts from `INDEX.md` those that apply. `--advanced`, which `/scan-and-repair-advanced` passes, also proposes
 the advanced practices and maps each place's instructions and the checks behind them (built 2026-12-18;
 "Instructions and checks" below), in part 2 of the report.
 
@@ -134,7 +158,7 @@ Steps (numbered as in `SKILL.md`):
 5. **Note practices for the library (step 6;** before 2026-12-09 this step wrote the library): new practices,
    changes to entries and bundles go to `~/.claude/harness-sync/library-candidates.md`, one section per project
    (its path), "User level", "Suggestion: <title>" or "From the docs", each practice with its kind, mechanism,
-   level, a generic description, requirements and a note. Nothing goes into the library here: the refresh writes
+   level, a generic description, requirements and a note. Nothing goes into the library here: the library update writes
    them once the user allows their project. Practices already in place are still recorded as decisions.
 6. **Proposal report (step 7),** written for readers who aren't developers (changed 2026-11-26): a plain summary
    first (nothing has changed yet, how many changes, the worst security finding, what needs the user's hands);
@@ -151,7 +175,7 @@ Steps (numbered as in `SKILL.md`):
    exact text, library ids, evidence and risk names sit in a collapsed Details section. No jargon in the visible
    text; unavoidable terms link to a short glossary at the end. Missing prerequisites become earlier rows; bundle
    rows sit together; each row for all projects says how many projects it affects. It is published as a private
-   Claude artifact, one per run ("Harness sync report YYYY-MM-DD"), in compact type since 2026-12-14 (body text
+   Claude artifact, one per run ("Harness scan report YYYY-MM-DD"), in compact type since 2026-12-14 (body text
    about 15px, nothing under 12px). Each run writes its own page, so since 2026-12-22 the skill looks at it with
    every section open, wide and at phone width, before publishing, when the session has a browser: in one user's
    report the glossary had inherited the rows' columns and showed one word per line. Since 2026-12-14 each row has a tick box
@@ -169,8 +193,8 @@ Steps (numbered as in `SKILL.md`):
    Since 2026-12-18 the report has **two parts**, so someone who isn't a developer can stop after the first:
    **Part 1: For everyone** (the notice on secrets, security, and every change except advanced practices) and
    **Part 2: Advanced**. In a basic run part 2 is one line: how many advanced suggestions fit, and the command
-   that shows them (`/harness:harness-sync-advanced`). In an advanced run it holds those rows, grouped by place,
-   numbers running on from part 1, with its own "tick all"; the Tick all at the end then takes part 1 only. In
+   that shows them (`/harness-toolkit:scan-and-repair-advanced`). In an advanced run it holds those rows, grouped by
+   place, numbers running on from part 1, with its own "tick all"; the Tick all at the end then takes part 1 only. In
    the chat, "all" means part 1 and "all advanced" adds part 2. Each place in part 2 opens with its map of
    instructions and checks: a count line and a folded table (below).
    Since 2026-12-22 every section starts **collapsed** and a click on its heading opens it (`<details>`, the heading
@@ -200,12 +224,12 @@ Steps (numbered as in `SKILL.md`):
     needs the user, then every
     row marked Applied or Not applied with its details collapsed, the user's own changes and the practices noted
     for the library. The chat gets the link, the counts and the next action; when practices were noted, it points
-    to `/harness-library-refresh`.
+    to `/library-update`.
 
 ## The project pick
 
-Built 2026-12-09, at the user's request: harness-sync scans no project before the user has picked it, a later
-run shows last time's pick already ticked, and the refresh offers only projects from that pick.
+Built 2026-12-09, at the user's request: scan-and-repair scans no project before the user has picked it, a later
+run shows last time's pick already ticked, and the library update offers only projects from that pick.
 
 - **The list** (`inventory.py --list [--json]`): the projects from `~/.claude.json` and `config.json` that have a
   harness or memory, judged from file and folder names alone (nothing is read), numbered in a stable order, each
@@ -215,7 +239,7 @@ run shows last time's pick already ticked, and the refresh offers only projects 
 - **Saving** (`inventory.py --select`): numbers ("1,3" or "1 3"), paths, or one of `all`, `none`, `same`. A wrong
   token saves nothing. The pick is `selection` in `state.json`: the date and the project paths.
 - **Asking, first choice: the checklist panel.** The plugin's mod (`hooks/checklist.tsx`) registers a tool,
-  `mcp__harness__checklist`. The skill calls it with the items and which start ticked; a panel opens beside the
+  `mcp__harness-toolkit__checklist`. The skill calls it with the items and which start ticked; a panel opens beside the
   chat with the question, an optional `note` in bold under it, a numbered row per project (`1  [x] name`) that a
   press ticks or unticks, a field for typed answers, All (a), None (n), the confirm button (d) and Cancel. The field
   takes the answers the list in the chat takes: "1 3 5" or "2-4" set the ticks, "+2 -3" changes them, "all",
@@ -233,13 +257,13 @@ run shows last time's pick already ticked, and the refresh offers only projects 
 - **When the panel can't show** (`unavailable`, or the tool is missing): one numbered list in the chat, `[x]`
   before last time's pick and `[ ]` before the others, answered with "ok", "+2 -3", "all", "none" or "1, 4". Until
   2026-12-14 this was the question dialog, split into "tick to drop" and "tick to add" sections because it can't
-  pre-tick and holds 4 options per question; the user asked for one list with ticks instead. The refresh and
-  `/company-plugins` ask the same way, and the panel's own tool description says so (until 2026-12-21 it still
+  pre-tick and holds 4 options per question; the user asked for one list with ticks instead. The library update and
+  `/show-company-plugins` ask the same way, and the panel's own tool description says so (until 2026-12-21 it still
   named the question dialog).
 - **Terminal and VS Code.** The panel is drawn by both. In the terminal CLI a pane Claude opens is placed only
   from 144 columns, but one the person asked for at any width, and a typed command counts as asking. So typing
-  `/harness:harness-sync`, `-advanced`, `harness-library-refresh` or `company-plugins` opens the pane at once with
-  one line ("The checklist opens here as soon as Claude has the list."), and the tool's call fills it; a turn that
+  `/harness-toolkit:scan-and-repair`, `-advanced`, `library-update` or `show-company-plugins` opens the pane at once
+  with one line ("The checklist opens here as soon as Claude has the list."), and the tool's call fills it; a turn that
   ends without a list closes it. From 110 columns it is docked beside a fullscreen transcript, else inline above
   the prompt. All calls share one pane id, `checklist`: an id the person opened before (and didn't close by hand
   since) is placed from 110 columns, so there a run started in plain words gets the panel too; below that it answers
@@ -252,11 +276,11 @@ run shows last time's pick already ticked, and the refresh offers only projects 
   count as asking). The panel needs a Claude
   Code that loads plugin mods and the plugin loaded (installed, or its folder in `CLAUDE_CODE_PLUGIN_DIRS`);
   skills linked into `~/.claude/skills` alone have no such tool and use the list in the chat.
-- **The refresh's question.** `harness-library-refresh` starts with `inventory.py --show-selection`. When
-  harness-sync has never run, or never saved a pick, it tells the user to run `/harness-sync` first and stops (an
+- **The library update's question.** `library-update` starts with `inventory.py --show-selection`. When
+  scan-and-repair has never run, or never saved a pick, it tells the user to run `/scan-and-repair` first and stops (an
   unattended run logs that and stops). Otherwise it offers the projects of the last pick that have practices
   waiting in `library-candidates.md`, plus the user level, none ticked, through the same panel or dialog. Ticked
-  sources are written to the library (step 4 of the refresh) and removed from the file; unticked ones are removed
+  sources are written to the library (step 4 of the library update) and removed from the file; unticked ones are removed
   and logged; a closed or unanswered question, or a project no longer picked, leaves its practices waiting.
   Practices from a suggestion or the docs need no question. The same question lists the marketplaces added on the
   machine (`library.py marketplaces`; Anthropic's own is left out), those saved as the team's ticked; the answer
@@ -265,7 +289,7 @@ run shows last time's pick already ticked, and the refresh offers only projects 
 
 ## Security check
 
-Built 2026-11-26. Every run of `/harness-sync` runs `security.py --selected` over the user level, Claude Desktop
+Built 2026-11-26. Every run of `/scan-and-repair` runs `security.py --selected` over the user level, Claude Desktop
 and every picked project, whatever the mode; in suggestion mode only Critical and High findings become rows.
 
 - **What the script finds:** secrets written in harness files and configs: 65 known formats. Among them:
@@ -468,9 +492,9 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   `related`.
   The body has Practice, Why, How and an optional Pitfalls section.
 - It stores Claude's recommended current form, even when a project declined it (decided 2026-11-23).
-- Only `harness-library-refresh` writes it (decided 2026-12-09; until then harness-sync wrote it after its
-  analysis). harness-sync notes what it finds in `library-candidates.md`, and the refresh writes a project's
-  practices only when the user allows that project in the refresh's question.
+- Only `library-update` writes it (decided 2026-12-09; until then scan-and-repair wrote it after its
+  analysis). scan-and-repair notes what it finds in `library-candidates.md`, and the library update writes a project's
+  practices only when the user allows that project in the library update's question.
 - `level: global` is only for things about the person or the machine. `applies-when` must be testable from
   harness files and the machine, never from a project's code.
 - `requires` links practices across levels. A shared project keeps its own copy of what it needs, because
@@ -490,14 +514,14 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   A card holds the job (`purpose`), what the skill adds (`does`), what it calls (`tools`) and one install line,
   `get: plugin: <plugin>@<marketplace>`; it never copies the skill. That line is the only place a card may name
   something internal, and `check` exempts it alone from the private-name check. A skill that isn't in a plugin
-  gets no card. In every run harness-sync compares the user's own skills with the cards, on their machine, and
+  gets no card. In every run scan-and-repair compares the user's own skills with the cards, on their machine, and
   for one that does less proposes a row with three answers: use the shared skill (install its plugin), add the
   missing steps to their own, or keep theirs (recorded on the card, not proposed again until the card changes).
   It proposes nothing when the plugin is already installed or its marketplace isn't added on the machine; for a
   missing marketplace the report's end names it and says how to add it (ask the team for its address, then
   `/plugin marketplace add <address>`), since a card can't carry an internal address (2026-12-22). A skill of the
-  user's that does a job well is noted as a card, and the refresh writes it once the user allows its source.
-- **Cards for the team's marketplaces** (built 2026-12-09). The refresh's step 5 reads the plugins of the
+  user's that does a job well is noted as a card, and the library update writes it once the user allows its source.
+- **Cards for the team's marketplaces** (built 2026-12-09). The library update's step 5 reads the plugins of the
   marketplaces the user ticks as the team's: `library.py marketplaces <names> --fetch-to <scratch folder>` reads
   each marketplace's repository as it is now (a shallow, sparse clone), so a plugin added since the user's last
   marketplace update is listed too, and it says when the user's own copy is behind; that copy is never changed.
@@ -506,12 +530,12 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   commands only; git never asks for a login). When a repository can't be read it falls back to the user's copy
   or the installed plugin. It prints each skill with
   the file to read and the card that covers it, cards whose skill is gone, and plugins listed in two of the
-  marketplaces. The refresh gives a card to each skill that does a job people also write their own skills for,
+  marketplaces. The library update gives a card to each skill that does a job people also write their own skills for,
   skips skills that only serve their plugin (setup, prerequisite checks, configuration migrations), puts the
   steps of one job on one card, re-reads a skill when its plugin's version differs from the card's
   `plugin-version`, retires cards whose skill is gone, and deletes the fetched folder. A card's `get` line now
   also names the skills it covers (`get: plugin: <plugin>@<marketplace> skill: <a>, <b>`), and `check` refuses
-  one skill on two current cards. harness-sync's "add the missing steps" reads the shared skill through the same
+  one skill on two current cards. scan-and-repair's "add the missing steps" reads the shared skill through the same
   command, because the marketplace's copy often doesn't hold the plugin. A plugin in both a release and a dev
   catalog gets one card, naming the release catalog; a plugin only the dev catalog lists gets its card from there,
   and the card moves to the release catalog once that lists the plugin too (the user's rule, 2026-12-13).
@@ -533,12 +557,12 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   than the last fetch. A library change therefore reaches every user at their next run, with no plugin
   release. `library_sync: false` turns it off, for a library folder that is a clone of the shared repository.
   Since 2026-12-23 a file that only a re-check changed (`verified-against`, `verified-on`) is not taken for the user's
-  own edit: a refresh touches those lines in every practice, and such files would never have taken a shared change
-  again.
+  own edit: a library update touches those lines in every practice, and such files would never have taken a shared
+  change again.
 - **Back to the shared copy** (built 2026-12-23; the user's decision that day, replacing the automatic merge of item
-  11 in [FUTURE_SUGGESTIONS.md](FUTURE_SUGGESTIONS.md)). After a refresh's report the user ticks which additions to
-  send. `library.py share <id>...` makes one branch, `library/<date>-<first id>-<4 characters>`, from the shared `main`,
-  with only those entries, and one pull request into `main`.
+  11 in [FUTURE_SUGGESTIONS.md](FUTURE_SUGGESTIONS.md)). After a library update's report the user ticks which additions
+  to send. `library.py share <id>...` makes one branch, `library/<date>-<first id>-<4 characters>`, from the shared
+  `main`, with only those entries, and one pull request into `main`.
   - **The maintainer decides.** A rule on `main` ("Automatically included reviewers", limited to `/library/*`) adds the
     maintainer to every pull request that changes the library, however it was opened. It is optional, so the
     maintainer can still push releases to `main`. An approved pull request reaches everyone at their next run, with no
@@ -560,12 +584,12 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 ## Safety rails
 
 - No project is read until the user has picked it (step 0), and nothing found in a project reaches the shared
-  library until the user allows that project in the refresh.
+  library until the user allows that project in the library update.
 - Nothing in a harness changes until the user has checked the report and answered yes to "Are you sure you want
   to start the adjustments?".
 - It never writes `~/.claude.json` and never prints credential values; the scripts print names only.
 - No commits or pushes in the user's repositories; the report lists repos with uncommitted harness changes. The one push
-  is a refresh's: the library entries the user ticked, on a branch of the shared library (since 2026-12-23).
+  is a library update's: the library entries the user ticked, on a branch of the shared library (since 2026-12-23).
 - Each project's own rules on editing its harness are followed. An edit in a folder outside the session asks for
   permission each time. `/add-dir` or `--add-dir` in the terminal CLI skips those prompts, but the VS Code extension
   has no `/add-dir`. Never bypass mode.
@@ -573,28 +597,28 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 
 ## Script commands
 
-| Command                                            | Does                                                        |
-|----------------------------------------------------|-------------------------------------------------------------|
-| `inventory.py --list [--json]`                     | the projects to pick from, last time's pick marked (names only, nothing read) |
-| `inventory.py --select 1 3 \| all \| none \| same`  | save the pick (numbers from `--list`, or paths)             |
-| `inventory.py --show-selection`                    | the last pick, or "harness-sync has not run on this machine yet" |
-| `inventory.py [--selected] [--project P] [--memories]` | inventory of the user level, Desktop and the picked projects (or every project, or one) |
-| `inventory.py --since last` / `--since YYYY-MM-DD` | the same, with changes since the snapshot or a date         |
-| `inventory.py --record [--selected]`               | save the fingerprint snapshot and the checked plugin versions (end of a run); with `--selected`, unpicked projects keep theirs |
-| `changelog.py [--since V] [--last N] [--all] [--grep RE]` | harness-related changelog lines                      |
-| `changelog.py --mark VERSION`                      | record the version and date of this run                     |
-| `library.py list [--older-than V]`                 | entries, bundles and skill cards with their last verification |
-| `library.py check` / `index`                       | lint the library, skill cards included / regenerate `INDEX.md` |
-| `library.py matrix [--target T] [--revised]`       | latest decision per practice and target, and per item       |
-| `library.py deps ID --target T`                    | what a practice requires and whether the target has it      |
-| `library.py bundle ID --target T`                  | a bundle's members in apply order and what the target has   |
-| `library.py decide ID TARGET STATUS [--reason R] [--item I]` | record a decision on a practice or a skill card, or on one item of it (the instruction a check is for) |
-| `library.py sync [--no-fetch]`                     | bring the shared library into the local copy (`--no-fetch`: the plugin's own copy only) |
-| `library.py share [ID...]`                         | what the local copy could give to the shared library; with ids, send those as one pull request |
-| `library.py marketplaces [--team A,B]`             | the marketplaces added on the machine, the team's marked; `--team` saves the team's pick |
-| `library.py marketplaces NAME... [--plugin P] [--fetch-to DIR]` | each plugin's skills, the file to read and the covering card; `--fetch-to` reads the marketplace's repository as it is now and plugins kept in their own repository |
-| `security.py [--selected \| --project P] [--json] [--all-plugins]` | security check of the user level, the picked projects (or every project, or one) and the installed plugins from other catalogs, worst first; `--all-plugins` also checks plugin versions an earlier run checked |
-| `checks.py [--selected \| --project P] [--json]`    | for an advanced run: per place, the checks, the instruction files with the lines a program might check, and feedback memories |
+| Command                                                                           | Does                                                        |
+|-----------------------------------------------------------------------------------|-------------------------------------------------------------|
+| `inventory.py --list [--json]`                                                    | the projects to pick from, last time's pick marked (names only, nothing read) |
+| `inventory.py --select 1 3 \| all \| none \| same`                                | save the pick (numbers from `--list`, or paths)             |
+| `inventory.py --show-selection`                                                   | the last pick, or "scan-and-repair has not run on this machine yet" |
+| `inventory.py [--selected] [--project P] [--memories]`                            | inventory of the user level, Desktop and the picked projects (or every project, or one) |
+| `inventory.py --since last` / `--since YYYY-MM-DD`                                | the same, with changes since the snapshot or a date         |
+| `inventory.py --record [--selected]`                                              | save the fingerprint snapshot and the checked plugin versions (end of a run); with `--selected`, unpicked projects keep theirs |
+| `changelog.py [--since V] [--last N] [--all] [--grep RE]`                         | harness-related changelog lines                      |
+| `changelog.py --mark VERSION`                                                     | record the version and date of this run                     |
+| `library.py list [--older-than V]`                                                | entries, bundles and skill cards with their last verification |
+| `library.py check` / `index`                                                      | lint the library, skill cards included / regenerate `INDEX.md` |
+| `library.py matrix [--target T] [--revised]`                                      | latest decision per practice and target, and per item       |
+| `library.py deps ID --target T`                                                   | what a practice requires and whether the target has it      |
+| `library.py bundle ID --target T`                                                 | a bundle's members in apply order and what the target has   |
+| `library.py decide ID TARGET STATUS [--reason R] [--item I]`                      | record a decision on a practice or a skill card, or on one item of it (the instruction a check is for) |
+| `library.py sync [--no-fetch]`                                                    | bring the shared library into the local copy (`--no-fetch`: the plugin's own copy only) |
+| `library.py share [ID...]`                                                        | what the local copy could give to the shared library; with ids, send those as one pull request |
+| `library.py marketplaces [--team A,B]`                                            | the marketplaces added on the machine, the team's marked; `--team` saves the team's pick |
+| `library.py marketplaces NAME... [--plugin P] [--fetch-to DIR]`                   | each plugin's skills, the file to read and the covering card; `--fetch-to` reads the marketplace's repository as it is now and plugins kept in their own repository |
+| `security.py [--selected \| --project P] [--json] [--all-plugins]`                | security check of the user level, the picked projects (or every project, or one) and the installed plugins from other catalogs, worst first; `--all-plugins` also checks plugin versions an earlier run checked |
+| `checks.py [--selected \| --project P] [--json]`                                  | for an advanced run: per place, the checks, the instruction files with the lines a program might check, and feedback memories |
 
 ## Status
 

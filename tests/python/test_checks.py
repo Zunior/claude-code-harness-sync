@@ -1,4 +1,4 @@
-"""Tests for skills/harness-sync/checks.py: the instructions and the checks behind them, per place.
+"""Tests for skills/scan-and-repair/checks.py: the instructions and the checks behind them, per place.
 
 Like security.py, it must never print a value: every fake secret here is made at run time from random characters,
 and no assertion message quotes one.

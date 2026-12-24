@@ -1,8 +1,11 @@
-# Harness Sync: future suggestions
+# Harness Toolkit: future suggestions
 
 As of 2026-11-25. Ideas and open decisions kept out of the current skill, whose scope stays "improve the user's
 existing harnesses as they are" (see [CURRENT_SKILL.md](CURRENT_SKILL.md)). Nothing here is planned until it is
 decided.
+
+The plugin was called `harness`, and its skills `harness-sync`, `harness-sync-advanced`, `harness-library-refresh` and
+`company-plugins`, until 2026-12-24; the items keep the names of their time ([Names](CURRENT_SKILL.md#names)).
 
 | #  | Suggestion                                                  | Status                                         |
 |----|-------------------------------------------------------------|------------------------------------------------|
@@ -28,6 +31,7 @@ decided.
 | 22 | Checks for this repository's own rules                      | built 2026-12-18; last points settled 12-22    |
 | 23 | Instructions and the checks behind them                     | built 2026-12-18; last points settled 12-22    |
 | 24 | Library sync for users outside the team                     | solved: the public copy syncs from GitHub      |
+| 25 | Library additions from people on GitHub                     | idea, kept 2026-12-24                          |
 
 ## 1. Ask users about their biggest pain
 
@@ -604,3 +608,26 @@ repository, which someone who installs the plugin from GitHub can't reach.
 `library-source.json`, in every public release checked (from 0.5.0 on). Tried that day the way an outside user would,
 with a fresh clone, an empty home folder and no sign-in: the first sync brought 38 practices and 2 bundles from
 GitHub, the second found nothing new, and `library.py check` had no problems. Nothing else was needed.
+
+## 25. Library additions from people on GitHub
+
+Raised by the user on 2026-12-23, after additions from the team became pull requests in Azure DevOps (item 8). Someone
+who installs the public copy can sync the library but has no way to send a practice back: the public copy leaves out
+the `pull_requests` setting, and outsiders can't push a branch there. Kept as an idea on 2026-12-24.
+
+- **The simple form, recommended first.** After the user ticks what to send, the skill gives the checked text of each
+  practice and a link to GitHub's "new file" page. GitHub makes the fork and offers the pull request, so the user needs
+  only a GitHub account.
+- **Accepted practices go through Azure DevOps.** The public copy is rebuilt from there, so a pull request merged on
+  GitHub would block the next publish or be lost. The maintainer adds the practice to `library/` here, publishes, and
+  closes the GitHub pull request.
+- **A stricter review than for colleagues.** The texts come from strangers, and Claude reads the library on every
+  user's computer: a practice could carry hidden instructions or an unsafe command.
+- **Later, if people outside do contribute:** the `gh` command line tool makes the fork, the branch and the pull
+  request by itself.
+
+Open:
+
+- Whether the "new file" link can also fill in the text. That form of the link isn't documented, and the longest entry
+  is about 24 KB, so the user may have to paste it.
+- Whether it is worth building now: on 2026-12-23 the public copy had no forks, stars or pull requests.

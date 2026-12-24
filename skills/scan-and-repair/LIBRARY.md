@@ -1,6 +1,6 @@
 # Harness practice library: format and rules
 
-Shared reference for the `harness-sync` and `harness-library-refresh` skills.
+Shared reference for the `scan-and-repair` and `library-update` skills.
 
 ## What it is
 
@@ -14,9 +14,9 @@ library is never loaded into a session; only these two skills read it.
 record of who applied what. Good parts of a user's harness enter as generic practices and bundles; each user's
 choices stay in their own `decisions.jsonl`.
 
-**Who writes it** (decided 2026-12-09): only `harness-library-refresh`. `harness-sync` reads the library and
-notes the practices it finds in `library-candidates.md`; the refresh asks which of the projects picked in
-`harness-sync` may give theirs, and writes entries only for those (and for practices from a suggestion or the
+**Who writes it** (decided 2026-12-09): only `library-update`. `scan-and-repair` reads the library and
+notes the practices it finds in `library-candidates.md`; the library update asks which of the projects picked in
+`scan-and-repair` may give theirs, and writes entries only for those (and for practices from a suggestion or the
 docs). It also writes the skill cards for the skills of the marketplaces the user ticks as the team's. The notes
 follow this file's sharing rules too, apart from their section headings.
 
@@ -28,7 +28,7 @@ follow this file's sharing rules too, apart from their section headings.
 | `~/.claude/harness-sync/decisions.jsonl`| which practice was applied/declined where, why    | never         |
 | `~/.claude/harness-sync/config.json`    | library location, private terms and hosts, the team marketplaces | never |
 | `~/.claude/harness-sync/state.json`, `log.md` | last run, changelog version, the project pick, file fingerprints (no content), run history | never |
-| `~/.claude/harness-sync/library-candidates.md` | practices harness-sync noted, by project, waiting for the refresh | never as is: the refresh writes allowed ones as entries |
+| `~/.claude/harness-sync/library-candidates.md` | practices scan-and-repair noted, by project, waiting for the library update | never as is: the library update writes allowed ones as entries |
 | run reports (private artifacts, or `~/.claude/harness-sync/reports/`) | what one run changed, with project names and paths | never |
 | `~/.claude/harness-sync/library-sync.json`, `library-upstream/` | the last library sync: file hashes, and the fetched shared copy | never (local cache) |
 
@@ -92,7 +92,7 @@ Optional: known traps, platform differences (Windows/macOS/Linux), interactions 
 | Field              | Values                                                                                     |
 |--------------------|--------------------------------------------------------------------------------------------|
 | `category`         | claude-md, rules, skills, agents, hooks, settings, permissions, memory, mcp, plugins, workflow, models, context |
-| `level`            | `global`: about the person or the machine, and safe in every project; `project`: about a kind of project or work; `either`: depends on the user's project mix (harness-sync's impact check decides) |
+| `level`            | `global`: about the person or the machine, and safe in every project; `project`: about a kind of project or work; `either`: depends on the user's project mix (scan-and-repair's impact check decides) |
 | `tier`             | optional: `baseline` (the default, written by leaving the field out) or `advanced`; see Tiers below |
 | `mechanism`        | the concrete harness feature: "CLAUDE.md line", "rule with paths:", "skill", "Stop hook"... |
 | `applies-when`     | a condition testable from the harness files and the machine (OS, shells, mechanisms in use), never from a project's code |
@@ -130,16 +130,16 @@ Optional: known traps, platform differences (Windows/macOS/Linux), interactions 
   harness is shared through git, the How of a project entry says to keep the part it needs inside the project
   as well, even when the user's global harness already has it.
 - **`updated` vs `verified-*`.** Re-checking an entry with no change bumps only `verified-against` and
-  `verified-on`. Changing what the entry recommends also bumps `updated`, and that makes harness-sync offer it
+  `verified-on`. Changing what the entry recommends also bumps `updated`, and that makes scan-and-repair offer it
   again to targets that applied or declined the older form.
 - **Never delete entries.** Mark them `superseded` or `retired` with the reason in the body, so the same idea is
   not added again later.
 
 ## Tiers
 
-Not everybody needs everything. harness-sync splits its report in two: part 1, for everyone, holds the
+Not everybody needs everything. scan-and-repair splits its report in two: part 1, for everyone, holds the
 security findings and the baseline practices; part 2 holds the advanced ones, and only an advanced run
-(`harness-sync --advanced`, or the `harness-sync-advanced` skill) proposes them. A basic run counts the
+(`scan-and-repair --advanced`, or the `scan-and-repair-advanced` skill) proposes them. A basic run counts the
 advanced practices that apply in one line, judged from their `INDEX.md` line, without reading them in full.
 
 - **`advanced`:** a technique that changes how the user steers Claude and pays off mainly for people who use
@@ -199,11 +199,11 @@ Decided 2026-12-09. A skill card points to a whole skill that others can install
 than the plain skills people write for themselves: for example one that creates Jira work items by written team
 rules (issue type, parent, required fields, subtasks, release notes) where a plain one creates a bare task. The
 card never copies the skill. The skill lives in a plugin in a marketplace; the card says what it is for, what it
-adds, and how to install it. harness-sync compares each user's own skills with the cards (on their machine:
+adds, and how to install it. scan-and-repair compares each user's own skills with the cards (on their machine:
 their skills never leave it) and proposes the better one; the user chooses.
 
-Cards come from two places, both written by `harness-library-refresh`: a skill `harness-sync` found in a user's
-own harness, once it is published in a plugin (the refresh's step 4), and the skills of the plugins in the
+Cards come from two places, both written by `library-update`: a skill `scan-and-repair` found in a user's
+own harness, once it is published in a plugin (the library update's step 4), and the skills of the plugins in the
 marketplaces the user ticks as the team's (its step 5, added 2026-12-09).
 
 File `skill-cards/<id>.md`, LF, UTF-8; the id must differ from every practice and bundle id:
@@ -243,14 +243,14 @@ How to install it, and what to do with a similar skill of one's own: remove it, 
   that isn't in a plugin yet gets no card: it has to be published in one first.
 - **`plugin-version`** (optional) is the plugin's version the card was described from, or its short commit when
   the plugin has no version. `library.py marketplaces` compares it with the marketplace's current one, so the
-  refresh knows which cards to read again.
+  library update knows which cards to read again.
 - **A product name is described by its kind** ("a workflow server", "an issue tracker") when it is a private term:
   the `get` line already says which plugin it is.
 - **Described, never copied:** no rule text, project keys, field ids or templates from the skill, and no client,
   project or person names anywhere else on the card.
 - **One card per job:** a better skill for the same job supersedes the card (`superseded-by` another card), and
   `check` refuses one skill on two current cards. `updated` bumps when what the skill adds changes, and that makes
-  harness-sync offer it again to users who kept their own.
+  scan-and-repair offer it again to users who kept their own.
 - **Retired** when its skill leaves the plugin or the plugin leaves the marketplace, with the reason in the body.
 - **Decisions** use the card id, for the target where the user's similar skill lives: `applied` when they use the
   shared skill or added its missing steps to theirs (the reason says which), `declined` when they keep theirs.
@@ -262,7 +262,7 @@ project path), `status` (`applied`, `declined`, `not-applicable`, `proposed`), a
 optional `item`. The latest line for a practice and target wins. Write it only through
 `library.py decide <id> <target> <status> --reason "..." [--item "..."]`, which validates the id and target.
 
-An `item` is one use of a practice, decided on its own: harness-sync's map of instructions and checks records the
+An `item` is one use of a practice, decided on its own: scan-and-repair's map of instructions and checks records the
 instruction a proposed check is for, so that a no to one rule's check leaves the others open. The latest line for
 a practice, target and item wins (items compared without case and spacing). A decision on an item is not one on
 the practice: requirements and `deps` don't count it.

@@ -16,7 +16,7 @@ from pathlib import Path
 from support import REPO, Sandbox, SandboxCase
 
 CHECK = REPO / ".claude" / "hooks" / "repo_check.py"
-LIBRARY_PY = REPO / "skills" / "harness-sync" / "library.py"
+LIBRARY_PY = REPO / "skills" / "scan-and-repair" / "library.py"
 
 ENTRY = """---
 id: sample-practice
@@ -50,8 +50,8 @@ MANIFEST = {"name": "sample", "version": "1.0.0", "description": "A sample plugi
 def build_repo(box: Sandbox, repo: Path) -> None:
     """The small repository copy, committed on develop."""
     files = {
-        "skills/harness-sync/SKILL.md": "# A skill\n\nSteps in plain words.\n",
-        "skills/harness-sync/library-source.json":
+        "skills/scan-and-repair/SKILL.md": "# A skill\n\nSteps in plain words.\n",
+        "skills/scan-and-repair/library-source.json":
             '{"url": "https://dev.azure.com/org/project/_git/repo", "branch": "main"}\n',
         "hooks/hooks.json": '{"modules": ["./panel.tsx"]}\n',
         "docs/CURRENT_SKILL.md": "# Current skill\n",
@@ -63,8 +63,8 @@ def build_repo(box: Sandbox, repo: Path) -> None:
         box.write(repo / rel, text)
     (repo / ".claude" / "hooks").mkdir(parents=True)
     shutil.copy(CHECK, repo / ".claude" / "hooks" / "repo_check.py")
-    shutil.copy(LIBRARY_PY, repo / "skills" / "harness-sync" / "library.py")
-    r = box.run(repo / "skills" / "harness-sync" / "library.py", "--library", repo / "library", "index")
+    shutil.copy(LIBRARY_PY, repo / "skills" / "scan-and-repair" / "library.py")
+    r = box.run(repo / "skills" / "scan-and-repair" / "library.py", "--library", repo / "library", "index")
     if r.returncode != 0:
         raise RuntimeError(r.stderr)
     box.git(repo, "init", "-q")
@@ -96,7 +96,7 @@ class RepoCase(SandboxCase):
     # ---------- helpers ----------
 
     def index(self) -> None:
-        r = self.sb.run(self.repo / "skills" / "harness-sync" / "library.py", "--library", self.repo / "library",
+        r = self.sb.run(self.repo / "skills" / "scan-and-repair" / "library.py", "--library", self.repo / "library",
                         "index")
         self.assertEqual(r.returncode, 0, r.stderr)
 
@@ -125,15 +125,15 @@ class ByHand(RepoCase):
         self.assertIn("nothing to report", r.stdout)
 
     def test_skill_change_without_docs_is_reported(self):
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nNew steps.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nNew steps.\n")
         r = self.check()
         self.assertEqual(r.returncode, 1)
         self.assertIn("docs/CURRENT_SKILL.md did not", r.stdout)
-        self.assertIn("skills/harness-sync/SKILL.md", r.stdout)
+        self.assertIn("skills/scan-and-repair/SKILL.md", r.stdout)
         self.assertIn("no docs change needed", r.stdout)
 
     def test_skill_change_with_docs_is_quiet(self):
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nNew steps.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nNew steps.\n")
         self.write("docs/CURRENT_SKILL.md", "# Current skill\n\nNew steps described.\n")
         self.assertEqual(self.check().returncode, 0)
 
@@ -142,12 +142,12 @@ class ByHand(RepoCase):
         self.assertIn("docs/CURRENT_SKILL.md did not", self.findings())
 
     def test_new_untracked_skill_file_counts(self):
-        self.write("skills/harness-sync/extra.py", "print('x')\n")
-        self.assertIn("skills/harness-sync/extra.py", self.findings())
+        self.write("skills/scan-and-repair/extra.py", "print('x')\n")
+        self.assertIn("skills/scan-and-repair/extra.py", self.findings())
 
     def test_skill_text_with_private_term_path_or_email(self):
         self.sb.config(private_terms=["acmecorp"])
-        self.write("skills/harness-sync/SKILL.md",
+        self.write("skills/scan-and-repair/SKILL.md",
                    "# A skill\n\nAsk acmecorp.\nSee C:/Users/someone/notes.txt\nMail a@b.example\n")
         out = self.findings()
         self.assertIn("Skill text must stay generic", out)
@@ -157,11 +157,11 @@ class ByHand(RepoCase):
 
     def test_user_name_from_home_folder_counts_as_private(self):
         # The sandbox home folder is called "tester": library.py treats it as the user's own name.
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nWritten by tester.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nWritten by tester.\n")
         self.assertIn("private term 'tester'", self.findings())
 
     def test_config_json_may_name_the_private_host(self):
-        self.write("skills/harness-sync/library-source.json",
+        self.write("skills/scan-and-repair/library-source.json",
                    '{"url": "https://dev.azure.com/org/project/_git/other", "branch": "main"}\n')
         self.assertNotIn("must stay generic", self.findings())
 
@@ -232,7 +232,7 @@ class ByHand(RepoCase):
 
     def test_branch_other_than_develop_is_reported(self):
         self.sb.git(self.repo, "checkout", "-q", "-b", "feature")
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nNew steps.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nNew steps.\n")
         self.assertIn("on branch 'feature': work on develop", self.findings())
 
     def test_docs_only_change_on_another_branch_is_quiet(self):
@@ -242,7 +242,7 @@ class ByHand(RepoCase):
 
     def test_all_reads_committed_files_too(self):
         self.sb.config(private_terms=["acmecorp"])
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nAsk acmecorp.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nAsk acmecorp.\n")
         self.write("docs/CURRENT_SKILL.md", "# Current skill\n\nUpdated.\n")
         self.commit("committed with a private term")
         self.assertEqual(self.check().returncode, 0)
@@ -260,7 +260,7 @@ class StopHook(RepoCase):
         self.assertEqual(self.hook().stdout.strip(), "")
 
     def test_hands_back_once_then_stays_quiet(self):
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nNew steps.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nNew steps.\n")
         first = json.loads(self.hook().stdout)
         self.assertEqual(first["decision"], "block")
         self.assertIn("docs/CURRENT_SKILL.md did not", first["reason"])
@@ -268,32 +268,32 @@ class StopHook(RepoCase):
         self.assertEqual(self.hook().stdout.strip(), "")
 
     def test_never_hands_back_while_stop_hook_active(self):
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nNew steps.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nNew steps.\n")
         self.assertEqual(self.hook({"stop_hook_active": True}).stdout.strip(), "")
         # ... and the finding is still reported at the next ordinary end of a turn.
         self.assertEqual(json.loads(self.hook().stdout)["decision"], "block")
 
     def test_a_new_finding_is_reported(self):
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nNew steps.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nNew steps.\n")
         self.hook()
         self.write("state.json", "{}\n")
         reason = json.loads(self.hook().stdout)["reason"]
         self.assertIn("Personal harness-sync data", reason)
 
     def test_fixed_then_repeated_finding_is_reported_again(self):
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nNew steps.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nNew steps.\n")
         self.hook()
         self.commit("skill and docs settled")
         self.assertEqual(self.hook().stdout.strip(), "")
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nNew steps.\nAnd more.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nNew steps.\nAnd more.\n")
         self.assertEqual(json.loads(self.hook().stdout)["decision"], "block")
 
     def test_unreadable_input_is_tolerated(self):
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nNew steps.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nNew steps.\n")
         self.assertEqual(json.loads(self.hook(raw="not json").stdout)["decision"], "block")
 
     def test_memory_lives_in_the_git_folder(self):
-        self.write("skills/harness-sync/SKILL.md", "# A skill\n\nNew steps.\n")
+        self.write("skills/scan-and-repair/SKILL.md", "# A skill\n\nNew steps.\n")
         self.hook()
         self.assertTrue((self.repo / ".git" / "harness-repo-check.json").is_file())
         r = self.sb.git(self.repo, "status", "--porcelain")

@@ -1,4 +1,4 @@
-/* Harness sync report: the answer controls. Inline this whole file, unchanged, in a <script> at the end of the
+/* Harness scan report: the answer controls. Inline this whole file, unchanged, in a <script> at the end of the
    report page's <body> (step 7 of SKILL.md).
 
    The page marks each proposal row, security rows included, with data-row="<its number>" and

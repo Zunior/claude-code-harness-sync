@@ -1,26 +1,26 @@
 ---
-name: harness-sync
-description: Review and improve the user's Claude Code harnesses - the user level (~/.claude, plus the Claude Desktop config) and every project's CLAUDE.md, rules, skills, subagents, hooks, settings and memory - against the current official Claude Code docs and a library of good practices; publish a report of what to change where (including a shared skill that does the same job better than one of the user's own), apply what the user confirms after checking it, and note good practices found in the user's own harnesses for harness-library-refresh to share. It first asks which projects it may scan. Use when the user shares a tip, article or idea about using Claude Code and asks to check or apply it; when they ask to review, sync, audit or tidy their harnesses across projects; or on /harness-sync. Not for a plain one-line edit to the current project's CLAUDE.md, not for refreshing the library alone (that is harness-library-refresh), and not for checking a project's own facts or code references (that is /doctor prompt-audit).
+name: scan-and-repair
+description: Review and improve the user's Claude Code harnesses - the user level (~/.claude, plus the Claude Desktop config) and every project's CLAUDE.md, rules, skills, subagents, hooks, settings and memory - against the current official Claude Code docs and a library of good practices; publish a report of what to change where (including a shared skill that does the same job better than one of the user's own), apply what the user confirms after checking it, and note good practices found in the user's own harnesses for library-update to share. It first asks which projects it may scan. Use when the user shares a tip, article or idea about using Claude Code and asks to check or apply it; when they ask to review, sync, audit or tidy their harnesses across projects; or on /scan-and-repair. Not for a plain one-line edit to the current project's CLAUDE.md, not for refreshing the library alone (that is library-update), and not for checking a project's own facts or code references (that is /doctor prompt-audit).
 argument-hint: "[suggestion text | file | URL] [--full] [--advanced]"
 ---
 
-# Harness sync
+# Scan and repair
 
 Four sources, in this order: **(1)** the official Claude Code docs, **(2)** the user level and Claude Desktop,
 **(3)** the harnesses of the projects the user picked (step 0), **(4)** the practice library. From them it builds
 recommendations for each place, publishes a report of proposed harness changes, applies what the user confirms
-after checking it, records those decisions, and notes practices worth sharing for `harness-library-refresh`, the
+after checking it, records those decisions, and notes practices worth sharing for `library-update`, the
 one skill that writes the library.
 
-Files in `${CLAUDE_SKILL_DIR}` (normally `~/.claude/skills/harness-sync`); the commands below work the same in the
+Files in `${CLAUDE_SKILL_DIR}` (normally `~/.claude/skills/scan-and-repair`); the commands below work the same in the
 Bash and PowerShell tools, with `python3` in place of `python` where only that is found (many macOS and Linux
 machines):
 
 - `changelog.py`: Claude Code changelog lines since the last run.
 - `inventory.py`: lists the projects to pick from (folder names only) and saves the pick; read-only inventory of
   the user level, Claude Desktop and the picked projects.
-- `mcp__harness__checklist`: the plugin's checklist panel (`hooks/checklist.tsx` in the plugin), there when the
-  plugin is loaded on a Claude Code that loads plugin panels; step 0 here and in the refresh use it.
+- `mcp__harness-toolkit__checklist`: the plugin's checklist panel (`hooks/checklist.tsx` in the plugin), there when the
+  plugin is loaded on a Claude Code that loads plugin panels; step 0 here and in the library update use it.
 - `library.py`: list, check, index the library; sync it from the shared copy; record and show decisions; find a
   shared skill's text (`marketplaces`).
 - `security.py`: read-only security check of the user level and the picked projects (secrets, permission rules
@@ -36,11 +36,11 @@ machines):
   it in the page unchanged.
 
 Data in `~/.claude/harness-sync/`: `config.json` (projects, excludes, `library_dir`, private terms, the team
-marketplaces the refresh cards),
+marketplaces the library update cards),
 `state.json` (last run, changelog version, the project pick, fingerprint snapshot of the harness files),
 `decisions.jsonl` (the user's choices per practice and target), `library-candidates.md` (practices noted for the
-library, waiting for the refresh), `log.md` (run history), `reports/` (run reports, only when no artifact could be
-published), `library-sync.json` and `library-upstream/` (the last library sync), and by default `library/`. Only
+library, waiting for the library update), `log.md` (run history), `reports/` (run reports, only when no artifact could
+be published), `library-sync.json` and `library-upstream/` (the last library sync), and by default `library/`. Only
 the library is ever meant to be shared.
 
 ## Ground rules
@@ -86,7 +86,7 @@ the library is ever meant to be shared.
   user level and Claude Desktop always are.
 - **Library: read only here** (the user's decision, 2026-12-09). This skill never writes library entries or
   bundles. Practices worth sharing go to `~/.claude/harness-sync/library-candidates.md` (steps 6 and 10);
-  `harness-library-refresh` asks which of those projects may give practices to the shared library and writes
+  `library-update` asks which of those projects may give practices to the shared library and writes
   only theirs. `library.py sync` (step 4) still brings the shared library in, and per-project choices still go to
   `decisions.jsonl`.
 - **Each project's own rules decide how its harness is edited.** Read the target project's CLAUDE.md (its part on
@@ -104,7 +104,7 @@ the library is ever meant to be shared.
   that are new, changed or deleted since the last snapshot (`--since last`), new projects in full, and library
   practices revised since their decisions. The first run, an empty library, or `--full` means everything.
 - **Basic or advanced** (the user's decision, 2026-12-18; Tiers in `LIBRARY.md`): not everybody needs
-  everything. A run is basic unless it was started with `--advanced`, which the `harness-sync-advanced` skill
+  everything. A run is basic unless it was started with `--advanced`, which the `scan-and-repair-advanced` skill
   passes; both modes above can be either. A basic run proposes the baseline practices and everything that isn't
   a library practice (security findings, the sweep, shared skills, the suggestion's own items, docs changes). It
   doesn't read the advanced entries in full: it only counts those that apply, for one line in the report. An
@@ -128,7 +128,7 @@ pick. Every way of asking says the same two things, the second one so it can't b
 **read** that project's Claude files and propose changes to them; it **changes** a file only after the user has
 seen the report and approved that change (step 8). Ask with the first of these that works:
 
-1. **The checklist panel.** Call `mcp__harness__checklist` (load it with ToolSearch when it is deferred) with
+1. **The checklist panel.** Call `mcp__harness-toolkit__checklist` (load it with ToolSearch when it is deferred) with
    `title` "Projects to scan", `question` "Your personal settings and Claude Desktop are always included. A tick
    lets this run read that project's Claude files and propose changes to them.", `note` "Nothing is changed in a
    project unless you approve that change in the report.", `confirm` "Scan these", and one item per project: `id`
@@ -440,7 +440,7 @@ One decision per candidate:
 ## 6. Note practices for the library (no approval needed)
 
 Nothing goes into the library here. Practices worth sharing are noted in
-`~/.claude/harness-sync/library-candidates.md` (create it when missing). `harness-library-refresh` reads that file,
+`~/.claude/harness-sync/library-candidates.md` (create it when missing). `library-update` reads that file,
 asks the user which of the projects picked in step 0 may give practices to the shared library, and writes entries
 only for those, per `LIBRARY.md`.
 
@@ -454,10 +454,10 @@ only for those, per `LIBRARY.md`.
   `plugin: <plugin>@<marketplace> skill: <name>` when its folder is inside a plugin (a
   `.claude-plugin/plugin.json` above it) that a marketplace in `known_marketplaces.json` lists, otherwise "not in a
   plugin yet". Describe what it does; never copy its rules, templates, keys or field ids. A skill of a plugin in a
-  marketplace saved as the team's (`team_marketplaces` in `config.json`) needs no note: the refresh cards those
+  marketplace saved as the team's (`team_marketplaces` in `config.json`) needs no note: the library update cards those
   itself.
 - Write the mechanism in generic words, as `LIBRARY.md` asks of an entry: no client, project or person names, no
-  paths, so the refresh can share it once allowed. Only the section heading says where it came from.
+  paths, so the library update can share it once allowed. Only the section heading says where it came from.
 - One `##` section per source, its heading the project's `path` exactly as `inventory.py --list` gives it,
   "User level", "Suggestion: <title>" or "From the docs"; one `###` block per practice under it. Add to a
   section that is already there, and update a block for the same practice rather than adding a second one:
@@ -472,7 +472,7 @@ only for those, per `LIBRARY.md`.
   - Tier: <baseline | advanced> (Tiers in `LIBRARY.md`)
   - What it does: <one or two generic sentences>
   - Requires: <titles noted here, library ids, or none>
-  - Note: <why it works, the docs checked, what the refresh should verify>
+  - Note: <why it works, the docs checked, what the library update should verify>
   ```
 
 - Record where library practices are already in place, the user level included:
@@ -525,7 +525,7 @@ Every row must make sense without its technical details, which stay one click aw
    "instruction" (text Claude reads before it acts: CLAUDE.md, rules files) and "check" (something that looks at
    what Claude does and blocks it or tells Claude what is wrong: a hook, a permission rule, a reviewer subagent).
 9. **At the end:** the practices noted for the library in step 6 (plain titles) with one line: "They go into the
-   shared library only after you run /harness-library-refresh (experimental) and allow their project there";
+   shared library only after you run /library-update (experimental) and allow their project there";
    candidates decided Skip and why; shared skills that fit but need a marketplace this machine hasn't added, with
    how to add it (step 5); how many projects this run covered (step 0); the docs version checked; the library sync
    line from step 4; the installed plugins the security check looked at, left as unchanged since an earlier run, or
@@ -550,9 +550,9 @@ Every row must make sense without its technical details, which stay one click aw
 - **Part 2: Advanced**, after part 1 and before the end matter (item 9):
   - in a basic run, one plain line and no rows: "<n> advanced suggestions also fit your setup: changes for
     people who use Claude Code a lot, and a map of your instructions and the checks behind them. To see them,
-    run /harness-sync-advanced." Name the command the way this session offers it
-    (`/harness:harness-sync-advanced` from the plugin). With none: "No advanced suggestions fit your setup now;
-    /harness-sync-advanced still shows a map of your instructions and the checks behind them."
+    run /scan-and-repair-advanced." Name the command the way this session offers it
+    (`/harness-toolkit:scan-and-repair-advanced` from the plugin). With none: "No advanced suggestions fit your setup
+    now; /scan-and-repair-advanced still shows a map of your instructions and the checks behind them."
   - in an advanced run, a short plain opening (optional changes for people who use Claude Code a lot and want
     more from it; part 1 works without them), then its rows grouped by place as in item 3, row numbers running
     on from part 1, inside the element marked `data-part="advanced"` (item 10). Each place opens with its **map
@@ -614,7 +614,7 @@ Write in the language the user writes to you. The report is a Claude artifact; d
   included, at about 1300px and at 400px wide. No text overlaps or is squeezed, and nothing scrolls sideways.
 - **Publishing:** follow the Artifact tool's own rules for a new page (it names the design skill or quickstart to
   load first). Write the page to the session's scratchpad and publish it as a new artifact, one per run, titled
-  "Harness sync report YYYY-MM-DD", with a one-sentence description. Then declare its `db` and `comments` capabilities,
+  "Harness scan report YYYY-MM-DD", with a one-sentence description. Then declare its `db` and `comments` capabilities,
   as the tool's capability guide says (a new page: publish first, then declare):
   `{"db": {"rules": [{"path": "answers", "read": "admin", "write": "admin"}]}, "comments": {}}`. The rule lets only
   the user (the owner) and editors read or write the answers; `comments` lets Send tell Claude that they are there.
@@ -768,23 +768,24 @@ the chat.
   marked **Applied** or **Not applied** (with the reason), in its part as in step 7 (a basic run keeps part 2's line),
   its details collapsed as in step 7 (files and paths there, and the user's note on the row, if any); no answer
   controls and no `report-answers.js` this time; the user's own changes; the practices noted for the library in steps
-  6 and 10 (plain titles), with the step 7 line on /harness-library-refresh; and, in Details, the repos with
+  6 and 10 (plain titles), with the step 7 line on /library-update; and, in Details, the repos with
   uncommitted harness changes (`git status --short` in each touched repo) and the docs version checked.
 - **Chat:** one or two lines only, in plain words: the link, how many changes were applied and not applied, and
   the next thing the user must do, if any. When practices were noted for the library, add: "To share the good
-  practices found, run /harness-library-refresh (experimental); it asks which projects may give them."
+  practices found, run /library-update (experimental); it asks which projects may give them."
 - **No Artifact tool:** rewrite the Markdown file from step 7 and give its path.
 
 ## Notes
 
-- **Plugin:** both skills are developed in a plugin repository (`skills/harness-sync`,
-  `skills/harness-library-refresh`, the library in `library/`). To work on it, name the repository folder in
+- **Plugin:** both skills are developed in a plugin repository (`skills/scan-and-repair`,
+  `skills/library-update`, the library in `library/`). To work on it, name the repository folder in
   `CLAUDE_CODE_PLUGIN_DIRS` (the `env` block of `~/.claude/settings.json`) instead of installing the plugin: the
   skills and the panel then load live from the working copy. Don't also install it or link its skills into
   `~/.claude/skills`, or the skills load twice. Installed as a plugin, `${CLAUDE_SKILL_DIR}`
   points at the plugin copy, the data stays in `~/.claude/harness-sync/`, the library is the local copy that
-  `library.py sync` keeps up to date (step 4), and the commands become `/<plugin>:harness-sync`. Claude Code doesn't load a CLAUDE.md shipped in a plugin and rules aren't a plugin
-  component, so harness content stays in `~/.claude` and the projects.
+  `library.py sync` keeps up to date (step 4), and the commands become `/<plugin>:scan-and-repair`. Claude Code doesn't
+  load a CLAUDE.md shipped in a plugin and rules aren't a plugin component, so harness content stays in `~/.claude` and
+  the projects.
 - `~/.claude.json` is internal to Claude Code: read its `projects` keys, never write the file.
 - Project folders under `~/.claude/projects/` are the project path with every non-alphanumeric character
   replaced by `-`; the inventory pairs memory folders with projects that way and lists the ones it can't pair.

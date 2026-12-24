@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Security check of Claude Code harnesses, for harness-sync (read-only; never prints a secret value).
+"""Security check of Claude Code harnesses, for scan-and-repair (read-only; never prints a secret value).
 
 Looks for patterns a script can find reliably: secrets written into harness files, permission rules and modes
 that let Claude act without asking, MCP servers that are unpinned, reached over plain HTTP or the old SSE
@@ -46,7 +46,7 @@ import inventory as inv  # noqa: E402  (project discovery and helpers shared wit
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-SELF_DIRS = {Path(__file__).resolve().parent, Path(__file__).resolve().parent.parent / "harness-library-refresh"}
+SELF_DIRS = {Path(__file__).resolve().parent, Path(__file__).resolve().parent.parent / "library-update"}
 MAX_BYTES = 512 * 1024
 MAX_FILES = 3000
 SKIP_DIRS = inv.SKIP_HASH_DIRS | inv.PRUNE

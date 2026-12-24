@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code changelog entries newer than the last harness-sync run.
+"""Claude Code changelog entries newer than the last scan-and-repair run.
 
 Downloads the raw CHANGELOG.md from github.com/anthropics/claude-code (the source of
 https://code.claude.com/docs/en/changelog). If that fails it falls back to the local

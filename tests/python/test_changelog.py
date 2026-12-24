@@ -1,4 +1,4 @@
-"""Tests for skills/harness-sync/changelog.py, run in-process in the sandbox (support.py).
+"""Tests for skills/scan-and-repair/changelog.py, run in-process in the sandbox (support.py).
 
 No test can reach the network: urllib.request.urlopen raises in every test, and the tests that run main() also
 replace the module's fetch() (it returns the saved excerpt in fixtures/changelog/) and installed_version().

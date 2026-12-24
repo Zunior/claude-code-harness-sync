@@ -1,4 +1,4 @@
-"""Tests for skills/harness-sync/library.py: check, index, list, decide, matrix, deps and bundle.
+"""Tests for skills/scan-and-repair/library.py: check, index, list, decide, matrix, deps and bundle.
 
 Each test builds a small library inside its own sandbox (support.py) and runs the script with --library and
 --decisions pointing there, so nothing outside the sandbox is read or written. The one exception reads the

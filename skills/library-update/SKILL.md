@@ -1,20 +1,20 @@
 ---
-name: harness-library-refresh
-description: Experimental. Refresh the harness-sync practice library against the newest official Claude Code docs and changelog - re-verify each practice, rewrite those whose recommended form changed, mark those a built-in feature superseded, and add practices the docs now recommend - write the good practices harness-sync noted, only from the projects the user allows, and keep a skill card for each useful skill in the team's marketplaces, so harness-sync can point people with a similar skill of their own to it. It first asks which of the projects picked in harness-sync may give practices to the shared library and which marketplaces are the team's, and tells the user to run harness-sync first when it never has. Edits only the library, never a CLAUDE.md, rule, skill, hook, setting or memory; at the end the user can tick additions to send to everyone, as a pull request the library's maintainer approves. Use when the user asks to refresh, update or re-verify the harness (practice) library, to share the practices harness-sync found or the team's skills, or on /harness-library-refresh; built to also run unattended on a schedule.
+name: library-update
+description: Experimental. Refresh the scan-and-repair practice library against the newest official Claude Code docs and changelog - re-verify each practice, rewrite those whose recommended form changed, mark those a built-in feature superseded, and add practices the docs now recommend - write the good practices scan-and-repair noted, only from the projects the user allows, and keep a skill card for each useful skill in the team's marketplaces, so scan-and-repair can point people with a similar skill of their own to it. It first asks which of the projects picked in scan-and-repair may give practices to the shared library and which marketplaces are the team's, and tells the user to run scan-and-repair first when it never has. Edits only the library, never a CLAUDE.md, rule, skill, hook, setting or memory; at the end the user can tick additions to send to everyone, as a pull request the library's maintainer approves. Use when the user asks to refresh, update or re-verify the harness (practice) library, to share the practices scan-and-repair found or the team's skills, or on /library-update; built to also run unattended on a schedule.
 argument-hint: "[--full]"
 ---
 
-# Harness library refresh
+# Library update
 
-Keeps the practice library used by `harness-sync` in line with the newest Claude Code release, and is the one skill
-that writes the practices `harness-sync` found in the user's own harnesses into it, for the projects the user
+Keeps the practice library used by `scan-and-repair` in line with the newest Claude Code release, and is the one skill
+that writes the practices `scan-and-repair` found in the user's own harnesses into it, for the projects the user
 allows, and the skill cards for the skills in the team's marketplaces. Applying the results to harnesses is
-`harness-sync`'s job: this skill only writes library entries.
+`scan-and-repair`'s job: this skill only writes library entries.
 
 **Experimental:** its steps and results may still change. Say so to the user in one line when it starts.
 
-Shared files live in the `harness-sync` skill folder, `${CLAUDE_SKILL_DIR}/../harness-sync/` (normally
-`~/.claude/skills/harness-sync/`); the commands below use `python3` in place of `python` where only that is found
+Shared files live in the `scan-and-repair` skill folder, `${CLAUDE_SKILL_DIR}/../scan-and-repair/` (normally
+`~/.claude/skills/scan-and-repair/`); the commands below use `python3` in place of `python` where only that is found
 (many macOS and Linux machines):
 
 - `LIBRARY.md`: entry format and sharing rules. **Read it first.**
@@ -22,14 +22,14 @@ Shared files live in the `harness-sync` skill folder, `${CLAUDE_SKILL_DIR}/../ha
   the team's pick, and their plugins' skills (steps 0 and 5), and `share`: the user's additions to the shared
   library, as a pull request (steps 6 and 7).
 - `changelog.py`: changelog lines since a version.
-- `inventory.py`: `--show-selection` shows the projects picked in the last `harness-sync` run.
-- `mcp__harness__checklist`: the plugin's checklist panel, there when the plugin is loaded on a Claude Code that
+- `inventory.py`: `--show-selection` shows the projects picked in the last `scan-and-repair` run.
+- `mcp__harness-toolkit__checklist`: the plugin's checklist panel, there when the plugin is loaded on a Claude Code that
   loads plugin panels (step 0).
 
 The library folder is `library_dir` in `~/.claude/harness-sync/config.json` (default
 `~/.claude/harness-sync/library/`). Step 1 starts with `library.py sync`, which brings the shared library's newest
 entries into it (off with `library_sync: false`, for a library folder that is a clone of the shared repository).
-The practices `harness-sync` noted wait in `~/.claude/harness-sync/library-candidates.md`, one `##` section per
+The practices `scan-and-repair` noted wait in `~/.claude/harness-sync/library-candidates.md`, one `##` section per
 source: a project path, "User level", "Suggestion: <title>" or "From the docs".
 
 ## Rules
@@ -41,12 +41,12 @@ source: a project path, "User level", "Suggestion: <title>" or "From the docs".
   `library.py sync` keeps next to it, publishing the report (step 6), and the branch and pull request
   `library.py share` makes for what the user ticked (step 7). Never touch a harness,
   `decisions.jsonl`, `state.json` or `~/.claude.json`. Don't run `changelog.py --mark` or
-  `inventory.py --select`/`--record`: that state belongs to `harness-sync`.
+  `inventory.py --select`/`--record`: that state belongs to `scan-and-repair`.
 - **Projects: the user allows them** (the user's decision, 2026-12-09). Practices from a project, or from the
   user level, go into the library only when the user ticked that source in step 0 of this run. Practices noted
   from a suggestion or from the docs need no question.
 - **Marketplaces: the user picks the team's** (the user's decision, 2026-12-09). The skills of the plugins in a
-  team marketplace get skill cards (step 5), so `harness-sync` can propose them to people with a similar skill of
+  team marketplace get skill cards (step 5), so `scan-and-repair` can propose them to people with a similar skill of
   their own. The pick is saved and starts ticked next time. Anthropic's own marketplace is never offered.
 - **Two questions: one at the start** (step 0) **and one after the report** (step 7: what to send to everyone).
   Nothing in between asks; everything else that needs the user goes into the final report. When no one can answer
@@ -61,17 +61,17 @@ source: a project path, "User level", "Suggestion: <title>" or "From the docs".
 - **Never delete entries.** Supersede or retire them with the reason in the body.
 - Judgment stays with you (or Opus); docs lookups go to the built-in `claude-code-guide` agent.
 
-## 0. harness-sync first, then which sources may share
+## 0. scan-and-repair first, then which sources may share
 
 ```bash
-python "${CLAUDE_SKILL_DIR}/../harness-sync/inventory.py" --show-selection
-python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" marketplaces
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/inventory.py" --show-selection
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/library.py" marketplaces
 ```
 
-- **"harness-sync has not run on this machine yet"**, or **"No projects picked yet"**: tell the user, in plain
-  words, that this skill shares what `/harness-sync` finds in the projects picked there, so they need to run
-  `/harness-sync` first (it starts by asking which projects to scan), then this skill again. Stop there. An
-  unattended run appends `## YYYY-MM-DD: library refresh` with "Stopped: run /harness-sync first; no projects
+- **"scan-and-repair has not run on this machine yet"**, or **"No projects picked yet"**: tell the user, in plain
+  words, that this skill shares what `/scan-and-repair` finds in the projects picked there, so they need to run
+  `/scan-and-repair` first (it starts by asking which projects to scan), then this skill again. Stop there. An
+  unattended run appends `## YYYY-MM-DD: library update` with "Stopped: run /scan-and-repair first; no projects
   picked yet." to `log.md`, and stops.
 - **Otherwise** read `library-candidates.md` (missing or empty: no practices wait). The sources to ask about:
   - **Projects and the user level:** the sections of projects in the pick that `--show-selection` printed
@@ -84,7 +84,7 @@ python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" marketplaces
 Ask with the first of these that works. Projects and the user level start unticked, because sharing is a new yes
 each time; a marketplace starts ticked when it is in the saved team pick:
 
-1. **The checklist panel.** Call `mcp__harness__checklist` (load it with ToolSearch when it is deferred) with
+1. **The checklist panel.** Call `mcp__harness-toolkit__checklist` (load it with ToolSearch when it is deferred) with
    `title` "Sources for the library", `confirm` "Share these", and a `question` saying that ticked projects give
    their practices to the shared library other people use (only the way of working, in generic words, never names,
    paths or content; unticked ones are dropped from the waiting list), and that ticked marketplaces are the team's:
@@ -95,7 +95,7 @@ each time; a marketplace starts ticked when it is in the saved team pick:
    true when it is in the team pick.
    - `done`: the ticked projects are allowed, the others are not; the ticked marketplaces are the team's.
    - `closed`: allow no project, keep the saved team pick; say in the chat that the practices keep waiting for the
-     next refresh, and go on.
+     next library update, and go on.
    - `unavailable`, or no such tool: one list in the chat, next.
 2. **One list in the chat**, never the question dialog: the dialog can't show boxes already ticked and splits a
    long list into sections (the user's decision, 2026-12-14). One numbered line per source with its label and
@@ -108,7 +108,7 @@ each time; a marketplace starts ticked when it is in the saved team pick:
 When the answer changed the team pick, save it (all the team marketplaces, comma-separated; `""` for none):
 
 ```bash
-python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" marketplaces --team "<name>,<name>"
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/library.py" marketplaces --team "<name>,<name>"
 ```
 
 Note the outcome for steps 4 and 5: allowed sources, not allowed sources (the user said no), waiting ones, and
@@ -117,8 +117,8 @@ the team marketplaces.
 ## 1. Scope
 
 ```bash
-python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" sync
-python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" list
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/library.py" sync
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/library.py" list
 ```
 
 Default: entries whose `verified-against` is older than the newest release. `--full`: every entry. An empty
@@ -129,8 +129,8 @@ library: skip to step 3.
 1. Changelog since the oldest `verified-against` in scope:
 
    ```bash
-   python "${CLAUDE_SKILL_DIR}/../harness-sync/changelog.py" --since <oldest verified-against>
-   python "${CLAUDE_SKILL_DIR}/../harness-sync/changelog.py" --since <version> --grep "<entry's mechanism terms>"
+   python "${CLAUDE_SKILL_DIR}/../scan-and-repair/changelog.py" --since <oldest verified-against>
+   python "${CLAUDE_SKILL_DIR}/../scan-and-repair/changelog.py" --since <version> --grep "<entry's mechanism terms>"
    ```
 
 2. Ask one `claude-code-guide` agent, in one prompt, whether each entry's **How** is still the documented way,
@@ -138,7 +138,7 @@ library: skip to step 3.
 3. Outcome per entry:
    - **Unchanged:** bump `verified-against` and `verified-on` only.
    - **Changed:** rewrite How/Pitfalls to the current form, add the doc URL to `sources`, bump `updated` and the
-     `verified-*` fields. The new `updated` date makes `harness-sync` offer the entry again to targets that
+     `verified-*` fields. The new `updated` date makes `scan-and-repair` offer the entry again to targets that
      applied or declined the old form.
    - **Superseded:** set `status: superseded` and `superseded-by:` (a new entry id, or `native: <feature>` with
      the doc URL in the body). Write the replacement entry when a practice remains, such as "use built-in X",
@@ -161,7 +161,7 @@ Look for recommendations that change **how a user should set up a harness**, not
 Check `INDEX.md` before adding anything: extend an existing entry rather than duplicating it. New entries cite
 the doc URL in `sources`, with `verified-against` set to the newest release.
 
-## 4. Practices harness-sync noted
+## 4. Practices scan-and-repair noted
 
 Write the practices of the allowed sources (step 0) and of every "Suggestion: ..." and "From the docs" section,
 following `LIBRARY.md`:
@@ -184,7 +184,7 @@ following `LIBRARY.md`:
   Reword until `library.py check` passes; add a name it misses to `private_terms` in `config.json`.
 
 Then update `library-candidates.md`: remove the sections written and the sections of sources not allowed (the user
-said no; a later `harness-sync` run notes them again only when their files change). Keep the waiting ones: from a
+said no; a later `scan-and-repair` run notes them again only when their files change). Keep the waiting ones: from a
 closed or unanswered question, from projects not in the last pick, and skill cards whose skill isn't in a plugin
 yet. Delete the file when nothing is left.
 
@@ -193,7 +193,7 @@ yet. Delete the file when nothing is left.
 For the team marketplaces of step 0 (none: skip this step):
 
 ```bash
-python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" marketplaces <name> [<name>...] --fetch-to "<the session's scratchpad>/plugins"
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/library.py" marketplaces <name> [<name>...] --fetch-to "<the session's scratchpad>/plugins"
 ```
 
 It reads each marketplace's repository as it is now, so a plugin added since the user last updated the
@@ -223,7 +223,7 @@ report.
   line to the release catalog and read the skill again from there.
 - **A card already there:** "up to date": nothing to do. "described from <old>; the plugin is now <new>", or "no
   plugin-version": read the skill again; when what it adds changed, rewrite `does` and the sections and bump
-  `updated` (harness-sync then offers it again to users who kept their own); otherwise set `plugin-version` only.
+  `updated` (scan-and-repair then offers it again to users who kept their own); otherwise set `plugin-version` only.
 - **Cards whose skill is gone:** `status: retired`, with the reason in the body.
 - Cards of marketplaces not ticked stay as they are.
 
@@ -232,10 +232,10 @@ Delete the fetched folder at the end of this step.
 ## 6. Close
 
 ```bash
-python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" check
-python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" index
-python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" matrix --revised
-python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" share
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/library.py" check
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/library.py" index
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/library.py" matrix --revised
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/library.py" share
 ```
 
 - `check` must report 0 problems; fix the entries until it does.
@@ -244,27 +244,27 @@ python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" share
 - Append to `~/.claude/harness-sync/log.md`:
 
   ```markdown
-  ## YYYY-MM-DD: library refresh (up to <version>)
+  ## YYYY-MM-DD: library update (up to <version>)
   - Re-verified unchanged: <n>
   - Changed: <ids>; superseded: <ids>; retired: <ids>; new: <ids>
   - Bundles changed: <ids>
-  - From harness-sync: written <ids> (from <n> allowed sources, <n> suggestions, docs); skill cards: <ids>;
+  - From scan-and-repair: written <ids> (from <n> allowed sources, <n> suggestions, docs); skill cards: <ids>;
     not allowed: <sources>; still waiting: <n> sources
   - Team marketplaces <names>: cards new <ids>; updated <ids>; retired <ids>; plugins not read: <names>
   ```
 
 - **Report as a Claude artifact, not in the chat.** Content: the same lists, one line on what changed for each
-  changed or superseded entry, the practices written from `harness-sync`'s notes and from which sources, the
+  changed or superseded entry, the practices written from `scan-and-repair`'s notes and from which sources, the
   sources not allowed and those still waiting, the cards from the team marketplaces (and the skills given none,
   in one line per plugin with the reason), the `matrix --revised` rows (targets whose decisions predate a
-  change), and a suggestion to run `/harness-sync` when there are any. When `share` listed entries to offer, a
+  change), and a suggestion to run `/scan-and-repair` when there are any. When `share` listed entries to offer, a
   section "Could go to everyone" with the full text of each, one collapsed block per entry, exactly as its file has
   it: that is what step 7 would send. Follow the Artifact tool's own rules for a
-  new page, write it to the session's scratchpad, and publish it as a new private artifact titled "Harness library
-  refresh YYYY-MM-DD" with a one-sentence description. It names projects, so don't offer to share it. The chat
+  new page, write it to the session's scratchpad, and publish it as a new private artifact titled "Library
+  update YYYY-MM-DD" with a one-sentence description. It names projects, so don't offer to share it. The chat
   gets one or two lines: the link and the counts. Append `Report: <link>` to this run's `log.md` entry.
 - **No Artifact tool** in this session (another client, artifacts off, or an unattended run that can't publish):
-  write the same report as Markdown to `~/.claude/harness-sync/reports/refresh-YYYY-MM-DD.md` and log its path
+  write the same report as Markdown to `~/.claude/harness-sync/reports/library-update-YYYY-MM-DD.md` and log its path
   instead.
 
 ## 7. Offer the additions to everyone
@@ -285,7 +285,7 @@ Nothing starts ticked: sending is a new yes each time.
 Send the ticked ones in one call, by id:
 
 ```bash
-python "${CLAUDE_SKILL_DIR}/../harness-sync/library.py" share <id> <id>
+python "${CLAUDE_SKILL_DIR}/../scan-and-repair/library.py" share <id> <id>
 ```
 
 - It makes a branch from the shared library as it is now with only those entries, and prints a page. Give the user
@@ -302,7 +302,7 @@ To be decided by the user. Two options:
 - **Plugin in the marketplace + a scheduled cloud routine** (`/schedule`). The library must be in a git repo the
   routine can reach; the routine runs this skill and opens a pull request with the entry changes. The routine has
   no `~/.claude/harness-sync/`, so step 0 would stop it: this option needs a docs-only mode first.
-- **Locally:** Windows Task Scheduler running `claude -p "/harness-library-refresh"` in a folder whose settings
+- **Locally:** Windows Task Scheduler running `claude -p "/library-update"` in a folder whose settings
   allow web fetches and edits in the library folder only. No one answers step 0 there, so practices from
   projects keep waiting for a run with the user present; the saved team marketplaces are carded, which needs git
   to have a stored login for their plugins' repositories.

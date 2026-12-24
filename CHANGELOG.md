@@ -1,7 +1,16 @@
 # Changelog
 
-What changed in each release of the `harness` plugin. The version is `version` in `.claude-plugin/plugin.json`;
-an installed plugin updates when it changes.
+What changed in each release of the `harness-toolkit` plugin (`harness` until 0.8.0). The version is `version` in
+`.claude-plugin/plugin.json`; an installed plugin updates when it changes.
+
+## 0.9.0 — 2026-12-24
+
+- **The plugin has a new name:** `harness` is now `harness-toolkit`. To move over, run
+  `claude plugin marketplace update <catalog>`, then `claude plugin install harness-toolkit@<catalog>` once, with the
+  name of the catalog you installed it from, and restart Claude Code. Your settings, decisions and library copy stay.
+- **New command names;** the old ones stop working. The review is `/harness-toolkit:scan-and-repair` (it was
+  `/harness:harness-sync`), and with the advanced suggestions `/harness-toolkit:scan-and-repair-advanced`. The library
+  refresh is now the library update, `/harness-toolkit:library-update`.
 
 ## 0.8.0 — 2026-12-23
 

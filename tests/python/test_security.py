@@ -1,4 +1,4 @@
-"""Tests for skills/harness-sync/security.py, the read-only security check of Claude Code harnesses.
+"""Tests for skills/scan-and-repair/security.py, the read-only security check of Claude Code harnesses.
 
 Its first promise is that it never prints a secret's value. Every fake secret here is made at run time from
 fragments and random characters, so no literal in this file looks like a real credential, and no assertion

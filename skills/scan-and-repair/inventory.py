@@ -14,14 +14,14 @@ Usage:
                                       # looks at folder names only, reads no harness file
   python inventory.py --select 1 3 5  # save the projects the user picked: numbers from --list,
                                       # paths, or one of all / none / same (the last pick)
-  python inventory.py --show-selection   # the saved pick and whether harness-sync has run here
+  python inventory.py --show-selection   # the saved pick and whether scan-and-repair has run here
   python inventory.py --selected      # user level + Claude Desktop + the picked projects
   python inventory.py                 # user level + Claude Desktop + every project
   python inventory.py --project PATH  # user level + Claude Desktop + one project
   python inventory.py --memories      # also list each memory's type, name and description
-  python inventory.py --since last    # compare with the snapshot of the last harness-sync run
+  python inventory.py --since last    # compare with the snapshot of the last scan-and-repair run
   python inventory.py --since 2026-11-01   # mark files modified on or after a date
-  python inventory.py --record        # save the snapshot (end of a harness-sync run); with
+  python inventory.py --record        # save the snapshot (end of a scan-and-repair run); with
                                       # --selected only the picked projects are fingerprinted
                                       # and the others keep their earlier entries; also saves the
                                       # versions of the plugins security.py checks, which it then
@@ -792,7 +792,7 @@ def offered_projects(cfg: dict) -> tuple[list[str], list[str], list[str], list[s
 
 
 def load_selection() -> dict | None:
-    """The projects picked at the start of the last harness-sync run, {"recorded", "projects"}, or None."""
+    """The projects picked at the start of the last scan-and-repair run, {"recorded", "projects"}, or None."""
     sel = (load_state() or {}).get("selection")
     if isinstance(sel, dict) and isinstance(sel.get("projects"), list):
         return sel
@@ -840,7 +840,7 @@ def list_projects(as_json: bool) -> int:
                           "not_offered": {"excluded": excluded, "folder_gone": gone, "no_harness": empty,
                                           "picked_before_not_found": lost}}, indent=1, ensure_ascii=False))
         return 0
-    print("# Projects harness-sync can scan (folder names only; no harness file has been read)")
+    print("# Projects scan-and-repair can scan (folder names only; no harness file has been read)")
     if sel:
         print(f"Picked last time ({sel.get('recorded', '?')}): {len(picked)} project(s), marked [x]")
     else:
@@ -912,9 +912,9 @@ def show_selection() -> int:
         return 1
     sel = load_selection()
     if not sel and not st.get("last_run") and not st.get("snapshot"):
-        print("harness-sync has not run on this machine yet")
+        print("scan-and-repair has not run on this machine yet")
         return 0
-    print(f"harness-sync last finished a run: {st.get('last_run') or 'not yet'}")
+    print(f"scan-and-repair last finished a run: {st.get('last_run') or 'not yet'}")
     if not sel:
         print("No projects picked yet: runs before the pick existed scanned every project")
         return 0
@@ -959,17 +959,17 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--project", help="inventory only this project (plus the user level)")
     ap.add_argument("--memories", action="store_true", help="list every memory's type, name and description")
-    ap.add_argument("--since", help="'last' to compare with the last harness-sync snapshot, or YYYY-MM-DD to mark "
+    ap.add_argument("--since", help="'last' to compare with the last scan-and-repair snapshot, or YYYY-MM-DD to mark "
                                     "files modified on or after that date")
     ap.add_argument("--record", action="store_true", help="scan quietly and save the snapshot to state.json (end of "
-                                                          "a harness-sync run); add --selected to scan the pick only")
+                                                          "a scan-and-repair run); add --selected to scan the pick only")
     ap.add_argument("--list", action="store_true", help="list the projects that can be scanned, numbered, with the "
                                                         "last pick marked; reads folder names only")
     ap.add_argument("--json", action="store_true", help="with --list: print it as JSON")
     ap.add_argument("--select", nargs="+", metavar="PICK", help="save the projects to scan: numbers from --list, "
                                                                 "paths, or one of all, none, same")
     ap.add_argument("--selected", action="store_true", help="scan only the projects saved with --select")
-    ap.add_argument("--show-selection", action="store_true", help="print the saved pick, and whether harness-sync "
+    ap.add_argument("--show-selection", action="store_true", help="print the saved pick, and whether scan-and-repair "
                                                                   "has run on this machine")
     args = ap.parse_args()
 

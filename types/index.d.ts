@@ -16,6 +16,6 @@ export type Checklist = {
 
 declare module 'claude-code' {
   interface PluginState {
-    harness: { checklist: StateFamily<Checklist | null> }
+    'harness-toolkit': { checklist: StateFamily<Checklist | null> }
   }
 }

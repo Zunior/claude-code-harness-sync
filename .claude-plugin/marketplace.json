@@ -1,13 +1,16 @@
 {
   "name": "claude-code-harness-sync",
-  "description": "One plugin, harness: reviews your Claude Code harnesses against the official docs and a practice library, with a security check, and changes nothing until you confirm.",
+  "description": "One plugin, harness-toolkit: reviews your Claude Code harnesses against the official docs and a practice library, with a security check, and changes nothing until you confirm.",
   "owner": {
     "name": "Sasa Popovic"
   },
   "plugins": [
     {
-      "name": "harness",
+      "name": "harness-toolkit",
       "source": "./"
     }
-  ]
+  ],
+  "renames": {
+    "harness": "harness-toolkit"
+  }
 }

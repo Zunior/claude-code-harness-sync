@@ -41,7 +41,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 REPO = Path(__file__).resolve().parents[2]
-LIBRARY_PY = REPO / "skills" / "harness-sync" / "library.py"
+LIBRARY_PY = REPO / "skills" / "scan-and-repair" / "library.py"
 DOCS = "docs/CURRENT_SKILL.md"
 BEHAVIOUR = ("skills/", "hooks/")
 MANIFEST = ".claude-plugin/plugin.json"
@@ -132,7 +132,7 @@ def check_library(changed: list[str]) -> list[str]:
         current = (lib_dir / "INDEX.md").read_bytes() if (lib_dir / "INDEX.md").is_file() else b""
         if fresh != current:
             out.append("library/INDEX.md is not what `library.py index` writes: run `python "
-                       "skills/harness-sync/library.py index` after `check`, and never edit INDEX.md by hand.")
+                       "skills/scan-and-repair/library.py index` after `check`, and never edit INDEX.md by hand.")
     return out
 
 

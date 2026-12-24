@@ -1,6 +1,6 @@
 # Security check: patterns and sources
 
-As of 2026-12-21. This page covers the sources `skills/harness-sync/security.py` follows beyond OWASP's LLM and
+As of 2026-12-21. This page covers the sources `skills/scan-and-repair/security.py` follows beyond OWASP's LLM and
 Agentic lists, the secret formats it recognises today, 18 formats and checks to add later, the guardrail coverage
 check, and the check of installed plugins. How a run uses the check is in
 [CURRENT_SKILL.md](CURRENT_SKILL.md#security-check).

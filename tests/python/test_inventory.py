@@ -1,4 +1,4 @@
-"""Tests for skills/harness-sync/inventory.py, run as a script in the sandbox (support.py).
+"""Tests for skills/scan-and-repair/inventory.py, run as a script in the sandbox (support.py).
 
 The sandbox's temporary folder can sit under AppData (it does on Windows), which the inventory's default `exclude`
 patterns skip, so every test writes a config.json with an `exclude` of its own. git is left off PATH: no test here
@@ -232,20 +232,20 @@ class SelectTests(InventoryCase):
         self.assertEqual(state["selection"]["projects"], [shown(self.alpha)])
 
     def test_show_selection_before_any_pick(self):
-        self.assertEqual(self.inv("--show-selection").strip(), "harness-sync has not run on this machine yet")
+        self.assertEqual(self.inv("--show-selection").strip(), "scan-and-repair has not run on this machine yet")
         self.sb.write_json(self.state_file, {})
-        self.assertEqual(self.inv("--show-selection").strip(), "harness-sync has not run on this machine yet")
+        self.assertEqual(self.inv("--show-selection").strip(), "scan-and-repair has not run on this machine yet")
 
     def test_show_selection_after_a_run_without_a_pick(self):
         self.sb.write_json(self.state_file, {"last_run": "2026-01-01"})
         out = self.inv("--show-selection")
-        self.assertIn("harness-sync last finished a run: 2026-01-01", out)
+        self.assertIn("scan-and-repair last finished a run: 2026-01-01", out)
         self.assertIn("No projects picked yet", out)
 
     def test_show_selection_after_a_pick(self):
         self.inv("--select", "1", "3")
         out = self.inv("--show-selection")
-        self.assertIn("harness-sync last finished a run: not yet", out)
+        self.assertIn("scan-and-repair last finished a run: not yet", out)
         self.assertRegex(out, r"Projects picked \d{4}-\d\d-\d\dT\d\d:\d\d: 2\n")
         self.assertIn(f"- {shown(self.alpha)}\n- {shown(self.gamma)}\n", out)
 

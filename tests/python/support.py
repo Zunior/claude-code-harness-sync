@@ -31,8 +31,8 @@ from pathlib import Path
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
-HARNESS_SYNC = REPO / "skills" / "harness-sync"
-COMPANY_PLUGINS = REPO / "skills" / "company-plugins"
+HARNESS_SYNC = REPO / "skills" / "scan-and-repair"
+COMPANY_PLUGINS = REPO / "skills" / "show-company-plugins"
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 # The real data folder, found before any test changes the environment.
