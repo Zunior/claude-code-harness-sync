@@ -9,8 +9,8 @@ sources:
   - https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing
   - https://code.claude.com/docs/en/memory#write-effective-instructions
   - https://code.claude.com/docs/en/memory#audit-your-instruction-files
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-24
 status: current
 ---
@@ -31,7 +31,7 @@ phrases like "think hard" or "be thorough" are ordinary prompt text, not a contr
 - Reasoning depth: set the effort level (session setting, or `effort` in skill or agent frontmatter) instead of
   writing "think hard".
 - To find these patterns, run `/doctor prompt-audit` (Claude Code 2.1.283+). It covers the user level and the
-  current project and only proposes edits.
+  current project, since 2.1.354 the saved memories too, and only proposes edits.
 
 ## Pitfalls
 - `ultrathink` is still a documented keyword; prompt-audit keeps the thinking keywords the docs list.

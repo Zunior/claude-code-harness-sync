@@ -10,8 +10,9 @@ sources:
   - https://code.claude.com/docs/en/memory#user-level-rules
   - https://code.claude.com/docs/en/memory#exclude-specific-claude-md-files
   - https://code.claude.com/docs/en/settings-reference#claudemdexcludes
-verified-against: 2.1.346
-verified-on: 2026-12-13
+  - https://code.claude.com/docs/en/settings-reference#includegitinstructions
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-24
 status: current
 ---
@@ -33,6 +34,9 @@ Code doesn't enforce, so it doesn't make the outcome reliable.
   `"claudeMdExcludes": ["<absolute path to ~/.claude/rules/<name>.md>"]`. Patterns match absolute file paths, so
   keep it in the personal local file rather than a shared settings file.
 - A precedence line in the user-level CLAUDE.md can stay as a hint, but don't rely on it.
+- Claude Code brings instructions of its own for commits and pull requests. Where a CLAUDE.md sets different rules for
+  them, turn the built-in ones off with `"includeGitInstructions": false`, or change only the closing lines with
+  `attribution`. Turning them off also removes the git status that Claude gets at the start.
 
 ## Pitfalls
 - The docs say exclusions apply to user, project and local memory files, but show no example for a

@@ -11,8 +11,8 @@ sources:
   - https://code.claude.com/docs/en/hooks
   - https://code.claude.com/docs/en/plugins/code-intelligence
   - https://code.claude.com/docs/en/changelog
-verified-against: 2.1.355
-verified-on: 2026-12-22
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-12-22
 status: current
 related:

@@ -13,8 +13,8 @@ sources:
   - https://code.claude.com/docs/en/changelog
   - harvested from a user harness (2026-12-09)
   - https://code.claude.com/docs/en/settings-reference#permissions-denyinsteadofprompting
-verified-against: 2.1.355
-verified-on: 2026-12-22
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-12-22
 status: current
 related:
@@ -74,8 +74,9 @@ new, and a script that delivers the result needs no sending tool in Claude's han
   leave their tools out of the allow list, so `dontAsk` denies them.
 - The budget is an estimate made on the machine, and it is checked after a call: a run can pass it, and the bill can
   differ.
-- A run that waits on background work stops after 10 minutes without activity
-  (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` changes the limit).
+- Background work, such as a subagent, is stopped 10 minutes after Claude's last turn and its partial result is lost
+  (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` changes the limit). A background command that the main conversation started
+  is the exception: the run waits until it ends or reaches its own time limit.
 - A delete rule for a work folder (`Remove-Item -Recurse -Force "<temp folder>/<job>/*`) also matches a path that
   climbs out with `..` after the fixed part: let a small script check the name and delete, and allow the script.
 - On Windows, a rule that names the temp folder must name its long path: since 2.1.339 Claude Code uses long names

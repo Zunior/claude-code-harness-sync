@@ -8,10 +8,12 @@ applies-when: a git-tracked .claude/settings.json enables a plugin that only one
 sources:
   - https://code.claude.com/docs/en/settings#settings-files
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-24
 status: current
+related:
+  - team-plugins-in-project-settings
 ---
 
 ## Practice
@@ -28,3 +30,4 @@ one.
 
 ## Pitfalls
 - `false` in the local file is also how one person turns off a team plugin for themselves.
+- A plugin the whole team needs is the opposite case: see `team-plugins-in-project-settings`.

@@ -11,8 +11,8 @@ sources:
   - https://code.claude.com/docs/en/best-practices#keep-claude-md-short
   - harvested from a user harness (2026-11-30)
   - user suggestion (2026-11-30)
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-30
 status: current
 related:
@@ -39,8 +39,9 @@ other sessions.
 - In a shared repository these files are committed, so teammates get them too (`team-knowledge-in-repo`).
 
 ## Pitfalls
-- A path-scoped rule loads when Claude reads, writes or edits a matching file; don't count on a shell command
-  loading it. A trap that a command triggers, such as an install or a build, belongs in the skill that runs the
-  command or in CLAUDE.md.
+- A path-scoped rule loads when Claude reads, writes or edits a matching file, and when it views a single one with a
+  Bash command such as `cat` or `head`. It doesn't load when a shell command such as `sed -i` changes the file. A trap
+  that a command triggers, such as an install or a build, belongs in the skill that runs the command or in
+  CLAUDE.md.
 - A trap moved from memory into a rule or a skill leaves a duplicate behind: delete the memory
   (`no-memory-duplicates-of-claude-md`).

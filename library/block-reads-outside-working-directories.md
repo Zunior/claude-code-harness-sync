@@ -11,8 +11,9 @@ sources:
   - https://code.claude.com/docs/en/permissions#where-a-pattern-anchors
   - https://code.claude.com/docs/en/settings-reference#permissions-blockwritesoutsideworkingdirectories
   - https://code.claude.com/docs/en/sandbox-reference
-verified-against: 2.1.346
-verified-on: 2026-12-13
+  - https://code.claude.com/docs/en/permission-modes
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-12-13
 status: current
 related:
@@ -34,7 +35,8 @@ file applies, so a repository can turn the block on for itself but can't lift a 
 - One project: `.claude/settings.json` (for the whole team) or `.claude/settings.local.json` (only you). Every
   project: `~/.claude/settings.json`.
 - A folder outside that Claude must still read: list it in `additionalDirectories` in user (or managed) settings.
-  Directories added only in repository settings don't count, and no allow rule lets the file tools through.
+  Directories added only in repository settings don't count (`.claude/settings.json`, and
+  `.claude/settings.local.json` unless git reports it as untracked), and no allow rule lets the file tools through.
 - Remove broad read rules (`Read(//c/**)`, `Read(~/**)`) at the same time: they no longer help, and they suggest
   access that isn't there.
 - What stays readable: the files Claude Code itself needs under the user's Claude folder (skills, plugins, rules,
@@ -44,9 +46,10 @@ file applies, so a repository can turn the block on for itself but can't lift a 
   doesn't cover shell commands, MCP tools or hooks.
 
 ## Pitfalls
-- Without the sandbox it covers Claude's file tools only: shell commands that read files (`cat`, `Get-Content`)
-  follow the normal permission rules, so keep shell rules narrow as well. With the sandbox on (macOS, Linux, WSL2),
-  sandboxed commands are refused outside the working directories too.
+- Without the sandbox it refuses only the file tools. Bash commands that read files, such as `cat`, ask instead, even
+  in `bypassPermissions` mode, and so does a command Claude Code can't trace, also when it stays inside the project.
+  The docs say this for Bash only, so keep PowerShell rules narrow as well. With the sandbox on (macOS, Linux,
+  WSL2), sandboxed commands can't read the home folder and the other places that hold user files.
 - A plugin that keeps its own data in the home folder, outside the user's Claude folder, can't read it under the
   block: list that folder in user-level `additionalDirectories`, or set the block per project.
 - Work that reads across projects (a harness review, a search over several repositories) breaks under a user-level

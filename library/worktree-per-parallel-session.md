@@ -14,8 +14,8 @@ sources:
   - https://code.claude.com/docs/en/agent-teams
   - https://code.claude.com/docs/en/memory#storage-location
   - user suggestion (2026-11-30)
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-30
 status: current
 related:
@@ -54,7 +54,8 @@ avoid each other. Auto memory belongs to the repository, so all its worktrees sh
 - A linked dependency folder is shared too: a session that changes dependencies there changes them for every copy.
 - Each worktree takes disk space (the checkout plus its build output); remove it once its branch is merged.
 - `.worktreeinclude` is skipped when a WorktreeCreate hook replaces the git logic; copy the files in the hook.
-- `permissions.blockWritesOutsideWorkingDirectories` removes the EnterWorktree tool.
+- `permissions.blockWritesOutsideWorkingDirectories` removes the EnterWorktree and ExitWorktree tools, or refuses
+  calls to them.
 - Work that already runs in a fresh clone per task (a clone in a scratch folder) is isolated already.
 - Agent teams (experimental) coordinate who does which task through a shared task list; they don't give each
   teammate a separate copy of the files.

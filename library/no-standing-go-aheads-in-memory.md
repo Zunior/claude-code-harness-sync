@@ -11,8 +11,8 @@ sources:
   - https://code.claude.com/docs/en/permission-modes
   - https://code.claude.com/docs/en/auto-mode-config#where-the-classifier-reads-configuration
   - https://code.claude.com/docs/en/auto-mode-config#add-a-human-checkpoint
-verified-against: 2.1.346
-verified-on: 2026-12-14
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-12-13
 status: current
 related:

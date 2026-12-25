@@ -8,8 +8,8 @@ applies-when: the project makes large changes that repeat one transformation acr
 sources:
   - https://code.claude.com/docs/en/skills
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-24
 status: current
 requires:

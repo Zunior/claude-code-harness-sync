@@ -9,8 +9,8 @@ sources:
   - https://code.claude.com/docs/en/skills
   - harvested from a user harness (2026-11-24)
   - https://code.claude.com/docs/en/memory#agents-md
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-24
 status: current
 ---
@@ -28,7 +28,8 @@ Entrypoint: frontmatter `name` and `description`, body "Read and follow `.claude
 change, grep the files that list the skills.
 
 The instruction file works the same way: keep the shared rules in `AGENTS.md` and import it from CLAUDE.md with a
-line `@AGENTS.md`. On Windows use the import, not a symlink.
+line `@AGENTS.md`. On Windows use the import, not a symlink. Where there is no CLAUDE.md in the folder or above it,
+Claude Code reads `AGENTS.md` by itself (since 2.1.277).
 
 ## Pitfalls
 - Claude Code features in the source (frontmatter such as `disable-model-invocation`, skill hooks) don't carry over

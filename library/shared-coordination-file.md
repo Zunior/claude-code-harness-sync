@@ -4,15 +4,15 @@ title: Coordinate parallel sessions through a shared in-progress file
 category: workflow
 level: project
 mechanism: a markdown file that every session reads at start and updates with its task, the files it touches and its status, plus CLAUDE.md lines telling Claude to keep it current
-applies-when: not for new setups; worktrees separate the files, and agent teams share a task list with locking
+applies-when: not for new setups; worktrees separate the files, and agent teams share a task list
 sources:
   - https://code.claude.com/docs/en/worktrees
   - https://code.claude.com/docs/en/agent-teams
   - https://code.claude.com/docs/en/cross-session-messaging
   - https://code.claude.com/docs/en/env-vars
   - user suggestion (2026-11-30)
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-30
 status: superseded
 superseded-by: worktree-per-parallel-session
@@ -28,8 +28,8 @@ asking sessions to steer around each other through a shared file.
 A shared file is a notice board, not a lock: two sessions can read the same state and both go ahead, an entry
 left by a crashed session stays until someone removes it, and it works only while every session remembers to
 update it. Claude Code covers each need natively: worktrees give each session its own copy of the files, agent
-teams (experimental) share a task list whose claiming uses file locking, and cross-session messaging lets one
-local session ask another directly.
+teams (experimental) share a task list from which each teammate claims its tasks, and cross-session messaging lets
+one local session ask another directly.
 
 ## How
 - Separate the files: a worktree per extra session (`worktree-per-parallel-session`).

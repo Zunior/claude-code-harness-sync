@@ -11,10 +11,11 @@ sources:
   - https://openai.com/index/harness-engineering/
   - https://code.claude.com/docs/en/hooks
   - https://code.claude.com/docs/en/memory
+  - https://code.claude.com/docs/en/best-practices#choose-who-a-rule-applies-to
   - harvested from a user harness (2026-12-13)
   - user suggestion (2026-12-12)
-verified-against: 2.1.346
-verified-on: 2026-12-14
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-12-13
 status: current
 related:
@@ -64,6 +65,8 @@ whose error messages tell the agent how to fix the problem.
 ## Pitfalls
 - A PostToolUse hook runs after the tool: it can't undo the edit, only report it. Use PreToolUse when the action
   itself must not happen.
+- Keep the set small: every check fires now and then when it shouldn't, and someone has to look after it. A preference
+  that Claude can weigh by itself stays an instruction.
 - A rule that needs judgement (a good name, a design choice) can't be checked mechanically. Give it to a reviewer
   subagent instead (`read-only-verifier-agent`).
 - A blocking hook that crashes lets the action through unless it fails closed (`guard-hooks-fail-closed`).

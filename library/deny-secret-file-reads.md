@@ -12,8 +12,8 @@ sources:
   - https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
   - https://code.claude.com/docs/en/sandbox-reference#credentials-hidden-by-default
   - user suggestion (2026-12-14)
-verified-against: 2.1.355
-verified-on: 2026-12-22
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-12-22
 status: current
 related:
@@ -62,12 +62,17 @@ lifts them.
   `~/.claude/settings.json` adds to that list: files under `files` (`{"path": "~/.npmrc", "mode": "deny"}`), and
   environment variables, which the default list leaves readable, under `envVars`
   (`{"name": "<VARIABLE>", "mode": "deny"}`); `sandbox.filesystem.allowRead` opens one path again, and
-  `"preset": "none"` turns the list off. None of it covers the Read tool, which still needs its deny rule.
+  `"preset": "none"` turns the list off. `sandbox.filesystem.ask` (2.1.354) is the middle way: a sandboxed command
+  can't open the path until you allow it on a prompt. None of it covers the Read tool, which still needs its deny
+  rule.
 
 ## Pitfalls
 - `Read(**/.env.*)` also blocks `.env.example` and other templates, and no allow rule can lift a deny. The
   `!` rule above carves the example file out: it works only against rules from the same settings file, and a `!`
-  rule listed before the broad one carves nothing out. Or deny the real files by name (`Read(**/.env.local)`).
+  rule listed before the broad one carves nothing out. It also can't reach a rule that starts with `/`, `~/` or `//`,
+  or reopen a file in a folder that a rule blocks as a whole. Or deny the real files by name
+  (`Read(**/.env.local)`).
+- A `.claudeignore` file has no effect in Claude Code: only deny rules, a hook or the sandbox keep a file closed.
 - A pattern starting with one slash is relative to the settings file's source, not to the filesystem root:
   `Read(/secrets/**)` in project settings means `secrets/**` under the primary working directory (where the session
   works), which isn't always the repository root. An absolute path starts with `//`. On

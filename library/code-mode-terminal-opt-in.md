@@ -10,8 +10,8 @@ sources:
   - https://code.claude.com/docs/en/env-vars
   - user suggestion (2026-11-27)
   - https://code.claude.com/docs/en/code-mode#requirements
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-27
 status: current
 related:
@@ -37,8 +37,8 @@ does nothing.
 - Every new session: `"env": { "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1" }` in `~/.claude/settings.json`.
   Project settings files ignore the variable (a cloned repository can't turn it on), so user settings, the shell
   or a `--settings` file are the only places.
-- Terminal sessions only: the VS Code panel and Claude Desktop read `~/.claude/settings.json` too, and the docs
-  don't say how they treat the variable. To keep it away from them, set it per launch in the shell profile. In
+- Terminal sessions only: the VS Code panel and Claude Desktop read `~/.claude/settings.json` too, but Code Mode
+  doesn't work there. To keep the variable away from them, set it per launch in the shell profile. In
   PowerShell (`$PROFILE`), with scripted `-p` runs left as they are:
 
   ```powershell
@@ -55,7 +55,8 @@ does nothing.
 - Off: remove it, or set `0` in any of those places; a `0` in one place wins over a `1` in another. An
   organization keeps it off with `0` in managed settings.
 - A subagent with an explicit `tools` list needs `REPL` in that list to use Code Mode.
-- PreToolUse guard hooks that must refuse calls set `onFailure: block` (`guard-hooks-fail-closed`).
+- PreToolUse guard hooks that must refuse calls set `onFailure: block` (`guard-hooks-fail-closed`). They also have to
+  check each part of a command: in Code Mode a `git push` can reach the hook as `cd '<folder>' && git push`.
 
 ## Pitfalls
 - Doesn't run in the VS Code panel, Claude Desktop, cloud sessions, background jobs or Remote Control. Check
@@ -64,12 +65,13 @@ does nothing.
   and the Agent SDK too, so a variable set for the whole shell can reach scripts: set it where the interactive
   sessions start.
 - Requirements: version 2.1.323 or newer and the native build; a supported model (the docs list them); no API key
-  helper; no gateway; not on Claude for Government, HIPAA or zero data retention. On Windows it needs Git for
-  Windows, and scripts' shell commands run in Git Bash.
+  helper; no gateway; not on Claude for Government or in an organization with the HIPAA configuration. On Windows it
+  needs Git for Windows, and scripts' shell commands run in Git Bash.
 - A session started in Code Mode can be resumed only with Code Mode on: turning it off later strands those
   sessions.
 - Only shell commands are sandboxed; the script and its file, web and MCP calls run outside the sandbox. In auto
   mode the classifier reviews the script, not each call. Permission rules and PreToolUse hooks still apply to each
-  tool under its usual name; an `ask` rule on `REPL` shows each script for approval first.
+  tool under its usual name. An `ask` rule on `REPL` asks before each script, but the prompt doesn't show the code:
+  press `Ctrl+O` and expand the **Code** row to read it first.
 - Experimental: it may change or be removed in any release, and recent releases carry many Code Mode fixes.
   Re-verify this entry whenever the changelog mentions Code Mode.

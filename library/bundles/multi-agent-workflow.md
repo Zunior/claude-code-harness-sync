@@ -6,8 +6,8 @@ practices:
   - per-stage-subagent-models
   - fan-out-skill-with-manifest
   - read-only-verifier-agent
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-24
 status: current
 ---

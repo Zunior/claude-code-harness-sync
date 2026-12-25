@@ -8,8 +8,8 @@ applies-when: an MCP server config (user or local scope in ~/.claude.json, a pro
 sources:
   - https://code.claude.com/docs/en/mcp
   - https://owasp.org/www-project-mcp-top-10/
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-26
 status: current
 ---

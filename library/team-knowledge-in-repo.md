@@ -9,13 +9,16 @@ sources:
   - https://code.claude.com/docs/en/memory#claude-md-vs-auto-memory
   - https://code.claude.com/docs/en/memory#storage-location
   - https://code.claude.com/docs/en/memory#when-to-add-to-claude-md
+  - https://code.claude.com/docs/en/best-practices#keep-claude-md-short
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-24
 status: current
 related:
   - no-memory-duplicates-of-claude-md
+  - strict-rules-in-claude-md
+  - team-plugins-in-project-settings
 ---
 
 ## Practice
@@ -29,7 +32,8 @@ The docs: add to CLAUDE.md what a new teammate would need to be productive.
 
 ## How
 A short section that names the repository files for rules, decisions and recurring facts. When Claude would save a
-memory that a teammate would also need, it writes the repository file instead.
+memory that a teammate would also need, it writes the repository file instead. Personal instructions for this one
+project go into `CLAUDE.local.md` next to CLAUDE.md, listed in `.gitignore`.
 
 ## Pitfalls
 - Committed content is visible to the whole team: keep personal notes and credentials out.

@@ -9,8 +9,8 @@ sources:
   - https://github.com/multica-ai/andrej-karpathy-skills
   - https://code.claude.com/docs/en/best-practices
   - user suggestion (2026-11-28)
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-28
 status: current
 related:

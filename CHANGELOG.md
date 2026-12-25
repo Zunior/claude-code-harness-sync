@@ -8,6 +8,11 @@ What changed in each release of the `harness-toolkit` plugin (`harness` until 0.
 - **The security check no longer reports this plugin itself** as holding a password. It mistook one of its own search
   patterns for a login, and advised turning the plugin off.
 - A placeholder password (`changeme`) no longer hides a real one later on the same line.
+- **The practice library is checked up to Claude Code 2.1.358** and has 11 new practices. Among them: a hook that stops
+  `git add -A`, two reviewers before a push, pushing only what was reviewed and built, a script that signs in for tests
+  without showing the password, and which strict rules belong in CLAUDE.md instead of memory.
+- Five practices now say more and are offered again where you applied or declined them: the guard against git commands
+  that discard work, line endings, tidying permissions, the read-only reviewer, and the Rule of Two.
 
 ## 0.10.0 — 2026-12-25
 

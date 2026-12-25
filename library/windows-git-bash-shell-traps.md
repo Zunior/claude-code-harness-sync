@@ -9,8 +9,9 @@ sources:
   - https://code.claude.com/docs/en/memory#choose-where-to-put-claude-md-files
   - harvested from a user harness (2026-11-24)
   - https://code.claude.com/docs/en/changelog
-verified-against: 2.1.346
-verified-on: 2026-12-13
+  - https://code.claude.com/docs/en/tools-reference#what-persists-between-commands
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-12-13
 status: current
 related:
@@ -29,7 +30,8 @@ Typical lines:
 - Python is Windows-native: inside scripts and heredoc bodies use `C:/...` paths, never `/c/...`; Git Bash rewrites
   `/c/` only in arguments it passes to programs.
 - A quoted heredoc whose body has an unbalanced apostrophe fails to parse: write such text with the Write tool.
-- `cd` in one Bash call persists into the next: prefer absolute paths.
+- `cd` in one Bash call carries over to the next only when the command succeeds and ends inside the project or an
+  additional folder, and never in a subagent: prefer absolute paths.
 - A tool that answers its own prompts on stdin (an SSH wrapper answering a host-key question) swallows redirected
   input: pass the content inside the command instead, for example base64-encoded.
 - Multi-file edit scripts: assert that every anchor matches exactly once before writing anything.

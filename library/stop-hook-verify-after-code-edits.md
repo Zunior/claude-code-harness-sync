@@ -10,8 +10,8 @@ sources:
   - harvested from a user harness (2026-11-24)
   - https://code.claude.com/docs/en/hooks-guide
   - user suggestion (2026-12-12)
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-12-13
 status: current
 ---

@@ -11,19 +11,23 @@ sources:
   - https://code.claude.com/docs/en/auto-mode-config#add-a-human-checkpoint
   - harvested from a user harness (2026-11-24)
   - harvested from a user harness (2026-12-13)
+  - harvested from a user harness (2026-12-25)
   - user suggestion (2026-12-12)
-verified-against: 2.1.346
-verified-on: 2026-12-14
-updated: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
+updated: 2026-12-25
 status: current
 related:
   - guard-hooks-fail-closed
   - turn-repeated-corrections-into-checks
+  - block-adding-everything-hook
+  - guard-exception-proven-by-a-check
 ---
 
 ## Practice
 A hook refuses git commands that discard work (`reset --hard`, `clean -f`/`-fd`, `branch -D`, `checkout .`,
-`restore .`) and a forced push, before they run. Whether a plain `push` is refused too is decided per level.
+`restore .`, `stash drop`/`clear`) and a forced push, before they run. Whether a plain `push` is refused too is
+decided per level.
 
 ## Why
 A CLAUDE.md line can't stop a command. These commands lose uncommitted work or rewrite history with no undo, and a
@@ -34,6 +38,14 @@ workflow. When one is really needed, the person runs it, or turns the hook off o
 - Matcher `Bash|PowerShell`: on Windows Claude uses both tools.
 - The script reads `tool_input.command` from the JSON on stdin, matches the patterns, and exits 2 with the reason
   on stderr. Without a JSON parser it scans the raw input rather than allowing.
+- Write it as one program, not as a shell script that starts a search per pattern. It runs before every shell
+  command, so its own time counts each time: on one Windows machine a script with one `grep` per pattern took about
+  1.9 seconds per command, the same patterns in one Python process 0.3.
+- Better than matching text: find each git call in the command and read it. Skip the options before the subcommand
+  (`-C <path>`, `-c <key>=<value>`), split grouped short flags (`-xdf`), stop reading options at `--`, and know the
+  other spellings (`clean --force`, `branch -d -f`, `checkout -f`, `switch --discard-changes`). `restore --staged .`
+  only takes files out of the next commit, so it passes. Keep a few plain text patterns as a second layer, for
+  text that can't be read as a call.
 - A forced push comes in several forms: `--force`, `--force-with-lease`, `-f` alone or in a flag group (`-uf`), and
   a `+<branch>` refspec. Match `push` as a word rather than `git push`, so `git -C <path> push` and
   `git -c <key>=<value> push` are caught too, and end the match at `;`, `&`, `|` or a line break, so
@@ -54,4 +66,6 @@ workflow. When one is really needed, the person runs it, or turns the hook off o
 - Decide per level whether a plain `push` is refused: refused in a project where every push starts a pipeline,
   allowed where the project's own skills push feature branches. A middle way is an ask rule, `Bash(git push *)`, so
   the person approves each push; it doesn't match `git -C <dir> push`. Refuse a forced push everywhere.
+- A pattern with one repetition inside another can take minutes on a long command, and the hook then runs into its
+  timeout. Test it with a command of a few thousand characters.
 - Keep only the wired copy. An old copy next to it (`.bak`) gets mistaken for the live one.

@@ -7,8 +7,8 @@ mechanism: CLAUDE.md line at user level, narrowed by the repository's remote hos
 applies-when: the user commits to repositories on more than one host with different identities, such as work and personal
 sources:
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-24
 status: current
 ---

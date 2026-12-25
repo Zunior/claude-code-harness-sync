@@ -9,13 +9,14 @@ sources:
   - https://code.claude.com/docs/en/memory#how-it-works
   - https://code.claude.com/docs/en/memory#path-specific-rules
   - harvested from a user harness (2026-11-24)
-verified-against: 2.1.346
-verified-on: 2026-12-13
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-11-30
 status: current
 related:
   - team-knowledge-in-repo
   - gotchas-where-they-trigger
+  - strict-rules-in-claude-md
 ---
 
 ## Practice

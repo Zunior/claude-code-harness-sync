@@ -10,9 +10,10 @@ sources:
   - https://code.claude.com/docs/en/memory
   - https://code.claude.com/docs/en/best-practices#keep-claude-md-short
   - https://code.claude.com/docs/en/skills
+  - https://code.claude.com/docs/en/sub-agents
   - https://openai.com/index/harness-engineering/
-verified-against: 2.1.346
-verified-on: 2026-12-14
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-12-12
 status: current
 related:
@@ -53,3 +54,7 @@ couldn't be checked mechanically. Their fix was a short entry file used as a tab
   keep anything that must never be missed in CLAUDE.md, a path-scoped rule or a hook.
 - The same applies at user level: personal procedures go into user-level skills, not into `~/.claude/CLAUDE.md`.
 - Skills follow the same idea: keep `SKILL.md` under 500 lines and move reference material into files beside it.
+- So do subagents: their descriptions load in every session, so keep each `description` short and put the detail in
+  the body, which loads only when that agent runs.
+- With `CLAUDE_CONFIG_DIR` set, `~/.claude/CLAUDE.md` can stop loading (since 2.1.347): import it with
+  `@~/.claude/CLAUDE.md` in that folder's own CLAUDE.md.

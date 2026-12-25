@@ -9,14 +9,15 @@ sources:
   - https://code.claude.com/docs/en/hooks#exit-code-2
   - https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails
   - harvested from a user harness (2026-12-13)
-verified-against: 2.1.346
-verified-on: 2026-12-14
+verified-against: 2.1.358
+verified-on: 2026-12-25
 updated: 2026-12-13
 status: current
 related:
   - block-credential-printing-hook
   - guard-hooks-fail-closed
   - deny-secret-file-reads
+  - block-adding-everything-hook
 ---
 
 ## Practice
