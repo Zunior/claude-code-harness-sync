@@ -16,6 +16,9 @@ What changed in each release of the `harness-toolkit` plugin (`harness` until 0.
   contradict a project, Claude asks whether it may look into those projects, for that one question only.
 - A project you left out is compared with your newer personal settings the next time you pick it, even when nothing
   changed in the project itself.
+- **You can see which files to commit.** The files a run changes are now staged for you (`git add`), each by its name,
+  and the final report lists them per project. Claude tells you so before it starts, and asks only where that would mix
+  with changes of your own. You still commit and push yourself.
 
 ## 0.9.0 — 2026-12-24
 

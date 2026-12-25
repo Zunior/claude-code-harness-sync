@@ -208,12 +208,15 @@ Steps (numbered as in `SKILL.md`):
    user's own changes. Each row says its part: an advanced row left unticked is only not picked, never declined.
    "explain <n>" gets a plain answer in the chat first. Since 2026-12-25 the skill then asks about each pair of which
    only one half was picked (both, neither, or only this one) and, for a personal change a project can't overrule,
-   whether it may check the projects that weren't picked. It sums up what will happen
-   and which outside folders the edits touch, asks "Is
-   there anything you want adjusted before I start?" until the answer is no, then asks "Are you sure you want to
-   start the adjustments?". On no, no harness file changes, and the next run finds the same changes again.
+   whether it may check the projects that weren't picked. It sums up what will happen, which outside folders the edits
+   touch and which repositories get staged files (it asks only where staging would mix with the user's own changes or
+   staged files), asks "Is there anything you want adjusted before I start?" until the answer is no, then asks "Are
+   you sure you want to start the adjustments?". On no, no harness file changes, and the next run finds the same
+   changes again.
 8. **Apply (step 9):** only the confirmed changes, in dependency order. Line endings are kept; each rule ends up
-   in one place; mirrored copies follow; every change is verified by grep.
+   in one place; mirrored copies follow; every change is verified by grep. Since 2026-12-25 the changed files are then
+   staged (`git add`), each by its name, with older files that must go into the same commit; never files git ignores.
+   The yes in step 8 covers it. The commit and the push stay with the user.
 9. **The user's own changes, noted (step 10):** only for changes the user asked for that differ from the report,
    on yes or no. A change the report didn't propose is noted as a generic practice (a one-off fix gets no note);
    a changed row is noted as a change to its entry only when it improves the practice in general. Rows the user
@@ -227,8 +230,8 @@ Steps (numbered as in `SKILL.md`):
     commits in shared repos), both always visible, then the sections, collapsed as before: the notice on secrets, the security section with what was fixed and what still
     needs the user, then every
     row marked Applied or Not applied with its details collapsed, the user's own changes and the practices noted
-    for the library. The chat gets the link, the counts and the next action; when practices were noted, it points
-    to `/library-update`.
+    for the library. The files that wait for a commit are listed per repository, by name. The chat gets the link, the
+    counts and the next action; when practices were noted, it points to `/library-update`.
 
 ## The project pick
 
@@ -636,8 +639,9 @@ personal settings.
 - Nothing in a harness changes until the user has checked the report and answered yes to "Are you sure you want
   to start the adjustments?".
 - It never writes `~/.claude.json` and never prints credential values; the scripts print names only.
-- No commits or pushes in the user's repositories; the report lists repos with uncommitted harness changes. The one push
-  is a library update's: the library entries the user ticked, on a branch of the shared library (since 2026-12-23).
+- No commits or pushes in the user's repositories: the changed files are staged by name, and the report lists them. The
+  one push is a library update's: the library entries the user ticked, on a branch of the shared library (since
+  2026-12-23).
 - Each project's own rules on editing its harness are followed. An edit in a folder outside the session asks for
   permission each time. `/add-dir` or `--add-dir` in the terminal CLI skips those prompts, but the VS Code extension
   has no `/add-dir`. Never bypass mode.
@@ -825,3 +829,7 @@ personal settings.
   text from the commit, pressing Create there added the maintainer from the rule, and the pull request was closed
   without merging. Not tried yet: a pull request from a colleague outside the project team (and the email to the
   maintainer), and the step in a real refresh.
+- 2026-12-25: staging the changed files (end of step 9). It came out of a real advanced run on two projects, where ten
+  files of one project were staged this way. The git commands were tried in a scratch repository: a changed, a deleted
+  and a new file (a space and an accent in its path) went in, other changes stayed out, and an ignored file was
+  refused. Not tried yet: a run that follows the written step from its start.

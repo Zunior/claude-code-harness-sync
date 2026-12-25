@@ -94,7 +94,7 @@ the library is ever meant to be shared.
   `decisions.jsonl`.
 - **Each project's own rules decide how its harness is edited.** Read the target project's CLAUDE.md (its part on
   skills, hooks and agents in particular) before touching its files: companion files, line endings, commits.
-- **No commits, no pushes.** Report which repos now have uncommitted harness changes.
+- **No commits, no pushes.** The files a run changes are staged (step 9); the commit and the push are the user's.
 - **Models:** inventory and excerpt-gathering subagents run on Sonnet with low effort. Judgment (classifying,
   harvesting, noting candidates, conflicts) and every edit stay with you or an Opus subagent. Name the split when
   you launch agents.
@@ -778,7 +778,12 @@ the chat, as for an answer typed there. Then:
 3. Sum up in the chat, in a few lines, what will happen: the row numbers, each changed row, each change of the
    user's own with its target (and where the impact check would put it instead, if that differs), each change that
    goes ahead without its other half or unchecked against some projects, and which folders outside this session the
-   edits touch (access: step 9).
+   edits touch (access: step 9). For each git repository that gets a change, also say that the changed files will be
+   staged (`git add`), name any older file that has to go into the same commit (step 9), and say that the commit and
+   the push stay with the user. Look there first with `git -C "<project root>" status --short --untracked-files=all`,
+   and ask only about what staging would mix with the user's own work:
+   - a file to be changed that already holds other changes: stage it with them, or leave it unstaged?
+   - other files that are already staged: stage beside them, or stage nothing in that repository?
 4. Ask: "Is there anything you want adjusted before I start?" Take in each adjustment, ask 1 and 2 again for what it
    changed, sum up again, and repeat until the user says no.
 5. Ask, as the last question: "Are you sure you want to start the adjustments?"
@@ -815,6 +820,12 @@ the chat, as for an answer typed there. Then:
   step (step 12).
 - **Verify:** grep again for each applied change: present exactly where intended, gone from where it moved from,
   no duplicates. Re-run `inventory.py --project` for projects where files were added or removed.
+- **Stage** (the user's decision, 2026-12-25), last and without asking again, because the yes in step 8 covers it: in
+  each git repository, `git -C "<project root>" add -- "<file>" "<file>"` with every file this run changed, added or
+  deleted, and older files that must go into the same commit (the script of a guard whose entry is in a settings file
+  on the list). Each file by its name: never `git add .`, `-A`, `-u`, a folder or `-f`, and no file git ignores
+  (`git check-ignore`). Leave out what the user wanted left out, and any file that got changes of someone else's
+  since step 8. Then check with `git status` that only those files were added to what was staged before.
 
 ## 10. Note the user's own changes for the library
 
@@ -892,8 +903,9 @@ the chat.
   some projects, also what can go wrong and which projects), in its part as in step 7 (a basic run keeps part 2's line),
   its details collapsed as in step 7 (files and paths there, and the user's note on the row, if any); no answer
   controls and no `report-answers.js` this time; the user's own changes; the practices noted for the library in steps
-  6 and 10 (plain titles), with the step 7 line on /library-update; and, in Details, the repos with
-  uncommitted harness changes (`git status --short` in each touched repo) and the docs version checked.
+  6 and 10 (plain titles), with the step 7 line on /library-update; the files that wait for a commit, per
+  repository and by name (changed, new or deleted; staged, or why not), with the commands that commit them; and, in
+  Details, the docs version checked.
 - **Chat:** one or two lines only, in plain words: the link, how many changes were applied and not applied, and
   the next thing the user must do, if any. When practices were noted for the library, add: "To share the good
   practices found, run /library-update (experimental); it asks which projects may give them."
