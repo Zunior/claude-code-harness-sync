@@ -5,9 +5,13 @@
    data-title="<its plain title>"; a shared-skill row also with data-kind="skill"; a group of rows that work
    together with data-bundle="<bundle id>" on the element around them; part 2 of the report (the advanced
    changes) with data-part="advanced" on the element around it; and it ends with an empty
-   <section id="answers"></section>. This script adds a tick box (shared-skill rows: three ways) and a note box to
-   each row, a "tick all" button to each group and to part 2, and the closing section: a note for anything else,
-   Tick all (part 1 only, when there is a part 2), Untick all and Send. Each answer row says its tier. Send saves
+   <section id="answers"></section>. A row that doesn't work as intended without other rows names them in
+   data-needs="<number>[,<number>]", with data-needs-why="<one plain sentence: what goes wrong without them>"; two rows
+   that only make sense together name each other. This script adds a tick box (shared-skill rows: three ways) and a
+   note box to each row, a "tick all" button to each group and to part 2, and the closing section: a note for anything
+   else, Tick all (part 1 only, when there is a part 2), Untick all and Send. It writes on each linked row which rows
+   it goes with, and when only one side is ticked it says so, on both rows and above Send, and offers to tick the
+   other; it never ticks one by itself. Each answer row says its tier and the needed rows left out (lacks). Send saves
    the answers in the page's db at answers/latest, where Claude reads them, and sends Claude one short comment on the
    page, which wakes the session that made it; where no comment can be sent, it asks the person to type "sent" in the
    chat. Where the page can't save (no db), it opens the same answers as text to copy into the chat. An unsent draft
@@ -27,12 +31,15 @@
 :where(.ans){display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:8px}
 :where(.ans label){display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
 :where(.ans input[type=checkbox],.ans input[type=radio]){width:22px;height:22px;flex:none;margin:0}
+:where(.ans p,.ans-lacks){margin:0;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+:where(.ans p[hidden],.ans-lacks[hidden]){display:none}
+:where(.ans-open,.ans-lacks){padding:8px 10px;border-left:3px solid currentColor;background:color-mix(in srgb,currentColor 8%,transparent)}
 :where(.ans fieldset){border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:0 20px}
 :where(.ans legend){padding:0;font-weight:600}
 :where(.ans textarea,#answers textarea){display:block;box-sizing:border-box;width:100%;font:inherit;font-size:16px;padding:8px 10px;border-radius:6px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;color:inherit}
 :where(#answers){display:grid;gap:12px}
 :where(#answers .bar){display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-:where(#answers button,.ans-group){font:inherit;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+:where(#answers button,.ans-group,.ans button){font:inherit;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
 :where(#answers .send){font-weight:700}
 :where(.ans :focus-visible,#answers :focus-visible,.ans-group:focus-visible){outline:2px solid currentColor;outline-offset:2px}
 ` }))
@@ -63,7 +70,69 @@
     box.append(note)
     const details = [...row.children].find(c => c.tagName === 'DETAILS')
     row.insertBefore(box, details || null)
-    rows.set(n, { row, skill, apply, ways, note, tier })
+    const needs = (row.dataset.needs || '').split(/[\s,#]+/).filter(m => m && m !== n)
+    rows.set(n, { row, box, skill, apply, ways, note, tier, needs: [...new Set(needs)] })
+  }
+
+  // Rows that go together. `lacks` names what a ticked row needs and doesn't have; `toTick` lists the rows a button
+  // ticks for it: these rows and what they need in turn. A shared-skill row has three ways, so it is never ticked for
+  // the person, only linked to.
+  const isPicked = c => (c.skill ? c.ways.some(r => r.checked && r.value !== 'keep') : c.apply.checked)
+  const lacks = n => (isPicked(rows.get(n)) ? rows.get(n).needs.filter(m => rows.has(m) && !isPicked(rows.get(m))) : [])
+  const toTick = (numbers, found = new Set()) => {
+    for (const n of numbers) {
+      const c = rows.get(n)
+      if (!c || c.skill || isPicked(c) || found.has(n)) continue
+      found.add(n)
+      toTick(c.needs, found)
+    }
+    return [...rows.keys()].filter(n => found.has(n))
+  }
+  const tick = numbers => {
+    for (const n of numbers) rows.get(n).apply.checked = true
+    changed()
+  }
+  const joined = list => list.join(', ').replace(/, (\S+)$/, ' and $1')
+  const changes = list => `${list.length > 1 ? 'Changes' : 'Change'} ${joined(list)}`
+
+  for (const [n, c] of rows) {
+    c.neededBy = [...rows].filter(([, o]) => o.needs.includes(n)).map(([m]) => m)
+    if (!c.needs.length && !c.neededBy.length) continue
+    c.row.id ||= 'change-' + n
+    const line = (words, m) => {
+      const other = rows.get(m)
+      if (!other) return el('p', { className: 'ans-link', textContent: `${words} change ${m}, which isn't in this report.` })
+      other.row.id ||= 'change-' + m
+      const a = el('a', { href: '#' + other.row.id, textContent: `change ${m}${other.row.dataset.title ? ': ' + other.row.dataset.title : ''}` })
+      return el('p', { className: 'ans-link' }, [el('span', {}, [words + ' ', a])])
+    }
+    const lines = c.needs.map(m => line(rows.get(m)?.needs.includes(n) ? 'Goes together with' : 'Needs', m))
+    for (const m of c.neededBy) if (!c.needs.includes(m)) lines.push(line('Needed by', m))
+    if (c.row.dataset.needsWhy) lines.push(el('p', { className: 'ans-link', textContent: c.row.dataset.needsWhy }))
+    c.box.prepend(...lines)
+    c.openText = el('span')
+    c.openText.setAttribute('role', 'status')
+    c.openTick = el('button', { type: 'button' })
+    c.openTick.addEventListener('click', () => tick(c.openTicks))
+    c.open = el('p', { className: 'ans-open', hidden: true }, [c.openText, c.openTick])
+    c.note.before(c.open)
+  }
+
+  // On both sides of a half-picked pair: what is missing, and a button that ticks it.
+  const showOpen = () => {
+    for (const [n, c] of rows) {
+      if (!c.open) continue
+      const missing = lacks(n)
+      const waiting = isPicked(c) ? [] : c.neededBy.filter(m => isPicked(rows.get(m)))
+      c.openTicks = missing.length ? toTick(missing) : waiting.length ? toTick([n]) : []
+      const words = missing.length
+        ? `${changes(missing)} ${missing.length > 1 ? "aren't" : "isn't"} picked, and this one needs ${missing.length > 1 ? 'them' : 'it'}.`
+        : waiting.length ? `${changes(waiting)} ${waiting.length > 1 ? 'are' : 'is'} picked and ${waiting.length > 1 ? 'need' : 'needs'} this one.` : ''
+      if (c.openText.textContent !== words) c.openText.textContent = words
+      c.openTick.textContent = `Tick ${joined(c.openTicks)} too`
+      c.openTick.hidden = !c.openTicks.length
+      c.open.hidden = !words
+    }
   }
 
   for (const group of document.querySelectorAll('[data-bundle], [data-part="advanced"]')) {
@@ -95,6 +164,10 @@
   const send = el('button', { type: 'button', className: 'send', textContent: 'Send my answers to Claude' })
   const status = el('p')
   status.setAttribute('role', 'status')
+  const lacksText = el('span')
+  const lacksTick = el('button', { type: 'button' })
+  let lacksTicks = []
+  const lacksBox = el('p', { className: 'ans-lacks', hidden: true }, [lacksText, lacksTick])
   const text = el('textarea', { rows: 6, readOnly: true })
   text.setAttribute('aria-label', 'Your answers as text')
   const copy = el('button', { type: 'button', textContent: 'Copy' })
@@ -104,6 +177,7 @@
     el('p', { textContent: 'Nothing changes yet. Claude reads your answers, sums them up in the chat and asks before it changes anything.' }),
     general,
     el('div', { className: 'bar' }, [tickAll, untickAll, count]),
+    lacksBox,
     el('div', { className: 'bar' }, [send]),
     status,
     copyBox,
@@ -119,6 +193,7 @@
         tier: c.tier,
         apply: c.skill ? way === 'use' || way === 'add' : c.apply.checked,
         way,
+        lacks: lacks(n).map(m => Number(m) || m),
         note: c.note.value.trim(),
       }
     }),
@@ -130,6 +205,8 @@
     const kept = a.rows.filter(r => r.way === 'keep').map(r => `${r.n} keep`)
     const lines = [`Answers to ${a.report}`, `Apply: ${picked.length ? picked.join(', ') : 'none'}`]
     if (kept.length) lines.push(`Keep my own skill: ${kept.join(', ')}`)
+    const half = a.rows.filter(r => r.lacks.length).map(r => `${r.n} (needs ${r.lacks.join(', ')})`)
+    if (half.length) lines.push(`Picked without what they need: ${half.join('; ')}`)
     for (const r of a.rows) if (r.note) lines.push(`${r.n}${r.apply ? '' : ' (not ticked)'}: ${r.note}`)
     if (a.general) lines.push(`Also: ${a.general}`)
     return lines.join('\n')
@@ -150,6 +227,13 @@
   function changed(save = true) {
     const a = collect()
     count.textContent = `${a.rows.filter(r => r.apply).length} of ${a.rows.length} ticked`
+    const half = a.rows.filter(r => r.lacks.length)
+    lacksBox.hidden = !half.length
+    lacksText.textContent = `Picked without what they need: ${half.map(r => `${r.n} (needs ${r.lacks.join(', ')})`).join('; ')}. You can send it like this: Claude asks about each in the chat.`
+    lacksTicks = toTick(half.flatMap(r => r.lacks.map(String)))
+    lacksTick.hidden = !lacksTicks.length
+    lacksTick.textContent = `Tick ${joined(lacksTicks)} too`
+    showOpen()
     text.value = asText(a)
     if (!save) return
     touched = true
@@ -165,6 +249,7 @@
     for (const c of rows.values()) if (!c.skill && c.tier !== 'advanced') c.apply.checked = true
     changed()
   })
+  lacksTick.addEventListener('click', () => tick(lacksTicks))
   untickAll.addEventListener('click', () => {
     for (const c of rows.values()) if (!c.skill) c.apply.checked = false
     changed()

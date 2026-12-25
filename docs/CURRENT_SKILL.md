@@ -104,7 +104,7 @@ writes into this working copy. Personal data stays in `~/.claude/harness-sync/`.
 | `docs/screenshot.png`                                           | the README's picture: a sample report with made-up projects    | yes           |
 | `.claude/CLAUDE.md`                                             | instructions for working on this repository                    | yes (not loaded by the plugin) |
 | `~/.claude/harness-sync/config.json`                            | extra projects, folders to scan, excludes, library location, private terms and hosts, the team marketplaces (`team_marketplaces`) | no |
-| `~/.claude/harness-sync/state.json`                             | last run, changelog version, the project pick, file fingerprint snapshot (no content) | no |
+| `~/.claude/harness-sync/state.json`                             | last run, changelog version, the project pick, file fingerprint snapshot (no content) with each project's last scan and the personal changes since, changes applied without the part they need | no |
 | `~/.claude/harness-sync/library-candidates.md`                  | practices scan-and-repair noted, one section per project or source, waiting for the library update | no (the library update writes the allowed ones as entries) |
 | `~/.claude/harness-sync/decisions.jsonl`                        | which practice was applied or declined where, and why          | no            |
 | `~/.claude/harness-sync/log.md`                                 | run history, with each run's report link                       | no            |
@@ -153,8 +153,9 @@ Steps (numbered as in `SKILL.md`):
    (lift, push down, duplicates, stale references, conflicts between levels, drift between mirrored copies); the
    **security check** (below); in an advanced run, the **map of instructions and checks** (below); harvest of good
    practices from the user's own harnesses; the impact check for every
-   global candidate (a global row says how many projects were not picked, so not checked); one decision per
-   candidate.
+   global candidate (a global row names the projects not picked, so not checked); one decision per
+   candidate. Since 2026-12-25 also: shared projects that rely on something only this user has, pairs applied by half
+   in an earlier run, and personal changes a project was never compared with ("Changes that belong together", below).
 5. **Note practices for the library (step 6;** before 2026-12-09 this step wrote the library): new practices,
    changes to entries and bundles go to `~/.claude/harness-sync/library-candidates.md`, one section per project
    (its path), "User level", "Suggestion: <title>" or "From the docs", each practice with its kind, mechanism,
@@ -174,7 +175,8 @@ Steps (numbered as in `SKILL.md`):
    why it helps, what the user has to do, and badges (shared with your team, removes something, manual); files,
    exact text, library ids, evidence and risk names sit in a collapsed Details section. No jargon in the visible
    text; unavoidable terms link to a short glossary at the end. Missing prerequisites become earlier rows; bundle
-   rows sit together; each row for all projects says how many projects it affects. It is published as a private
+   rows sit together; each row for all projects says how many projects it affects and which ones it wasn't checked
+   against. Rows that need each other say so on the row (since 2026-12-25). It is published as a private
    Claude artifact, one per run ("Harness scan report YYYY-MM-DD"), in compact type since 2026-12-14 (body text
    about 15px, nothing under 12px). Each run writes its own page, so since 2026-12-22 the skill looks at it with
    every section open, wide and at phone width, before publishing, when the session has a browser: in one user's
@@ -204,7 +206,9 @@ Steps (numbered as in `SKILL.md`):
 7. **Confirm (step 8):** answers sent from the report are read from the page's data: ticked rows are picked, a
    note is a question (answered like "explain <n>") or a wish that changes the row, and the closing note holds the
    user's own changes. Each row says its part: an advanced row left unticked is only not picked, never declined.
-   "explain <n>" gets a plain answer in the chat first. The skill sums up what will happen
+   "explain <n>" gets a plain answer in the chat first. Since 2026-12-25 the skill then asks about each pair of which
+   only one half was picked (both, neither, or only this one) and, for a personal change a project can't overrule,
+   whether it may check the projects that weren't picked. It sums up what will happen
    and which outside folders the edits touch, asks "Is
    there anything you want adjusted before I start?" until the answer is no, then asks "Are you sure you want to
    start the adjustments?". On no, no harness file changes, and the next run finds the same changes again.
@@ -443,6 +447,12 @@ a rule that nothing checks gets broken, and a check that no instruction mentions
   user level, Desktop and the picked projects, grouped by level, skill supporting files and memories included. No
   file content is stored. Projects not picked keep the fingerprints of their last scan, so a project picked again
   later is compared with that scan. It also saves the versions of the plugins the security check looked at.
+- Each snapshot has a run number, the run each project was last scanned in (`scans`) and what each run found changed
+  at the user level (`user_changes`: file names under `~/.claude`, a skill as one entry; kept until every project was
+  scanned after it). With that, the inventory names for each picked project the personal settings that changed since
+  its last scan, also when the project itself is unchanged (built 2026-12-25). It does so in a suggestion run too,
+  since such a run also ends with `--record`. A snapshot saved before that doesn't know a project's last scan: the
+  project is compared with all personal settings once.
 - A run stopped at "Are you sure you want to start the adjustments?" records no snapshot, so the next run sees
   the same changes.
 - `inventory.py --since last` marks files `NEW` or `CHANGED` and lists deleted files, new projects (reviewed in
@@ -466,6 +476,14 @@ compares it with each project's harness (never its code).
 
 It never writes a compromise rule ("usually X, unless ...") to fit everyone.
 
+Only the picked projects are read, so a global row names the others: "Not checked against <n> projects: ...". A
+project can't overrule an instruction, a hook, a `deny` or `ask` rule, or a new or renamed skill (it hides a project's
+own of that name). For these, step 8 asks whether it may check the projects that weren't picked, for that one question
+(the user's decision, 2026-12-25). On yes, `inventory.py --not-picked` lists their Claude files, nothing else found
+there is used, and they don't count as scanned. On no, or when one contradicts, it recommends the change in the
+scanned projects only; the user can still choose to make it everywhere. A project that then needs a line changed or a
+switch-off has to be picked first.
+
 What a project can do about a user-level item (docs as of 2.1.331):
 
 | User-level item              | Per-project switch                                                                 |
@@ -473,10 +491,13 @@ What a project can do about a user-level item (docs as of 2.1.331):
 | `~/.claude/CLAUDE.md` line   | none: both files load, and Claude may follow either when they contradict. A "project file wins" line is a convention, not enforced |
 | `~/.claude/rules/<x>.md`     | `claudeMdExcludes` in the project's `.claude/settings.local.json`. The docs show no user-rules example, so test once |
 | settings value (`model`, ...) | the project's value wins                                                          |
-| permission rules             | lists combine; a user-level `deny` holds everywhere and no project can allow it    |
+| permission rules             | lists combine and are read deny, then ask, then allow: a user-level `deny` or `ask` holds everywhere and no project can allow it; a project's own `deny` or `ask` wins over a user-level `allow` |
 | hook                         | none for a single hook: hooks from all levels run. `disableAllHooks: true` in a project turns off every user and project hook and the status line |
-| skill                        | a same-name project skill doesn't replace it; `skillOverrides` with `off` in project settings hides it |
+| skill                        | a same-name project skill doesn't replace it; `skillOverrides` with `off` in project settings hides it, and probably the project's own of that name too (the docs match on the name alone): test once |
 | subagent                     | a same-name project agent replaces it                                              |
+
+In a shared project a switch-off, or a personal preference, goes into `.claude/settings.local.json` or
+`CLAUDE.local.md`, after a check that git ignores the file; if not, it goes into the repository's `info/exclude` list.
 
 Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-load),
 [settings](https://code.claude.com/docs/en/settings#lists-merge-instead-of-overriding),
@@ -484,6 +505,32 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 [hooks](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks),
 [skills](https://code.claude.com/docs/en/skills),
 [subagents](https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope).
+
+## Changes that belong together
+
+Built 2026-12-25, after the user asked what happens when only one half of a change is picked (a personal change
+without the project's part, or the reverse), and when colleagues get a shared project's files but not the user's
+personal settings.
+
+- **On the report page.** A row that needs another carries `data-needs` and `data-needs-why`; a personal change and
+  its switch-off rows name each other. `report-answers.js` writes on both rows what goes with what and why. When only
+  one side is ticked, both rows and the line above Send say so, with a button that ticks the rest and names every
+  change it ticks. It never ticks one by itself, and a half-picked pair can still be sent: the answers hold it as
+  `lacks`. A shared-skill row is linked but never ticked by the button, since it has three ways. A move from one place
+  to another is always one row.
+- **Before anything is applied.** Step 8 asks about each half-picked pair, also when the user answered in the chat:
+  both, neither, or only this one, with what goes wrong.
+- **Remembered.** A pair the user wants by half is saved with `inventory.py --half`. The next inventory that covers
+  both places lists it ("Applied without the part they need"), and the missing part comes back as a row once; left
+  out again, it is marked as left out on purpose (`--half-keep`) and not proposed again. `--half-done` forgets a pair
+  that is complete now, or whose change is gone. A pair whose projects weren't picked is only counted.
+- **Shared projects stand on their own.** In a project whose repository has a remote, `inventory.py` marks each
+  committed file that names something only this user has: a personal skill, subagent, command or hook script, a plugin
+  installed for the user alone (unless the project enables it), a path in the home folder. A part the project holds but
+  hasn't committed yet stays on the list and says so. It is a hint, with names
+  and lines only; Claude judges it and proposes to put the part into the project, to say in the project what each
+  person sets up, or to take the mention out. MCP servers aren't in the hint: their names are in `~/.claude.json`,
+  from which the script prints project paths only.
 
 ## The library
 
@@ -584,7 +631,8 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 ## Safety rails
 
 - No project is read until the user has picked it (step 0), and nothing found in a project reaches the shared
-  library until the user allows that project in the library update.
+  library until the user allows that project in the library update. The one exception needs its own yes in that run:
+  a look at the projects not picked, for contradictions with one personal change (step 8).
 - Nothing in a harness changes until the user has checked the report and answered yes to "Are you sure you want
   to start the adjustments?".
 - It never writes `~/.claude.json` and never prints credential values; the scripts print names only.
@@ -605,6 +653,9 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
 | `inventory.py [--selected] [--project P] [--memories]`                            | inventory of the user level, Desktop and the picked projects (or every project, or one) |
 | `inventory.py --since last` / `--since YYYY-MM-DD`                                | the same, with changes since the snapshot or a date         |
 | `inventory.py --record [--selected]`                                              | save the fingerprint snapshot and the checked plugin versions (end of a run); with `--selected`, unpicked projects keep theirs |
+| `inventory.py --not-picked`                                                       | only the projects that weren't picked, for the one question the user said yes to; compares and saves nothing |
+| `inventory.py --half "APPLIED" "LEFT OUT" --at T T [--why W]`                     | remember a change applied without the part it needs         |
+| `inventory.py --half-keep N...` / `--half-done N...`                              | mark these as left out on purpose / forget them (complete now, or the change is gone) |
 | `changelog.py [--since V] [--last N] [--all] [--grep RE]`                         | harness-related changelog lines                      |
 | `changelog.py --mark VERSION`                                                     | record the version and date of this run                     |
 | `library.py list [--older-than V]`                                                | entries, bundles and skill cards with their last verification |
@@ -757,6 +808,14 @@ Sources: [memory](https://code.claude.com/docs/en/memory#how-claude-md-files-loa
   computer, with tests in `tests/python/test_checks.py`. Run read-only on the maintainer's machine over the same 4
   places: 6 files named, the 12 hooks listed as before, no gap in any. Not tried yet: an advanced run that starts
   from the full files, and the map's proposals applied.
+- 2026-12-25: changes that belong together, the look at projects that weren't picked, shared projects that rely on
+  personal parts, and personal changes a project was never compared with. `tests/python/test_inventory.py` covers the
+  new parts of `inventory.py`. `report-answers.js` was tried in a browser on a sample page, wide and at phone width:
+  pairs both ways, a chain of three, a shared-skill row, a wrong number, both buttons, and Send with a stand-in `db`.
+  The text was rehearsed twice by a fresh agent on made-up projects with a simulated user (the Markdown report, steps
+  2 to 11): it stopped a personal rule that two unpicked projects contradict, asked about two half-picked pairs, and
+  listed them in the next run. What it found unclear was corrected; the last corrections (one row for halves that do
+  nothing alone, `--half-keep`) were not rehearsed again. Not tried yet: a real run.
 - Not verified yet: a run from the installed plugin, where `${CLAUDE_SKILL_DIR}` points at the plugin copy; a
   full run with the new report layout; the panel's Cancel button; a full run of either skill with the pick.
 - 2026-12-23: additions go to the shared library as a pull request (`library.py share`, step 7 of the refresh), and the

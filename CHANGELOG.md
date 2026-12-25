@@ -3,6 +3,20 @@
 What changed in each release of the `harness-toolkit` plugin (`harness` until 0.8.0). The version is `version` in
 `.claude-plugin/plugin.json`; an installed plugin updates when it changes.
 
+## Unreleased
+
+- **Changes that belong together now say so.** In the scan-and-repair report, a change that needs another one names it
+  and says what goes wrong without it. Tick only one of the two and the page tells you, with a button that ticks the
+  other.
+- When you pick only one half anyway, Claude asks before it starts: both, neither, or only this one. A half you keep
+  is remembered, and a later run reminds you of it once.
+- **Projects you share with colleagues** are checked for things only you have: your own skills, hooks, plugins, or a
+  path on your computer. The report offers to put them into the project, or to say there what each person must set up.
+- A change to your personal settings now names the projects it was not checked against. When such a change could
+  contradict a project, Claude asks whether it may look into those projects, for that one question only.
+- A project you left out is compared with your newer personal settings the next time you pick it, even when nothing
+  changed in the project itself.
+
 ## 0.9.0 — 2026-12-24
 
 - **The plugin has a new name:** `harness` is now `harness-toolkit`. To move over, run

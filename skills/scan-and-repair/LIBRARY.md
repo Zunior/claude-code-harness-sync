@@ -27,7 +27,7 @@ follow this file's sharing rules too, apart from their section headings.
 | library folder (`library_dir`)          | `<id>.md` per practice, `bundles/<id>.md`, `skill-cards/<id>.md`, generated `INDEX.md` | yes |
 | `~/.claude/harness-sync/decisions.jsonl`| which practice was applied/declined where, why    | never         |
 | `~/.claude/harness-sync/config.json`    | library location, private terms and hosts, the team marketplaces | never |
-| `~/.claude/harness-sync/state.json`, `log.md` | last run, changelog version, the project pick, file fingerprints (no content), run history | never |
+| `~/.claude/harness-sync/state.json`, `log.md` | last run, changelog version, the project pick, file fingerprints (no content) with each project's last scan, changes applied without the part they need; run history | never |
 | `~/.claude/harness-sync/library-candidates.md` | practices scan-and-repair noted, by project, waiting for the library update | never as is: the library update writes allowed ones as entries |
 | run reports (private artifacts, or `~/.claude/harness-sync/reports/`) | what one run changed, with project names and paths | never |
 | `~/.claude/harness-sync/library-sync.json`, `library-upstream/` | the last library sync: file hashes, and the fetched shared copy | never (local cache) |
@@ -263,7 +263,8 @@ optional `item`. The latest line for a practice and target wins. Write it only t
 `library.py decide <id> <target> <status> --reason "..." [--item "..."]`, which validates the id and target.
 
 An `item` is one use of a practice, decided on its own: scan-and-repair's map of instructions and checks records the
-instruction a proposed check is for, so that a no to one rule's check leaves the others open. The latest line for
+instruction a proposed check is for, so that a no to one rule's check leaves the others open, and its check of shared
+projects records each part only this user has on `team-knowledge-in-repo`. The latest line for
 a practice, target and item wins (items compared without case and spacing). A decision on an item is not one on
 the practice: requirements and `deps` don't count it.
 

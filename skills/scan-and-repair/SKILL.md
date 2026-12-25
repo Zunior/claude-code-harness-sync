@@ -18,7 +18,7 @@ machines):
 
 - `changelog.py`: Claude Code changelog lines since the last run.
 - `inventory.py`: lists the projects to pick from (folder names only) and saves the pick; read-only inventory of
-  the user level, Claude Desktop and the picked projects.
+  the user level, Claude Desktop and the picked projects; remembers changes applied without the part they need.
 - `mcp__harness-toolkit__checklist`: the plugin's checklist panel (`hooks/checklist.tsx` in the plugin), there when the
   plugin is loaded on a Claude Code that loads plugin panels; step 0 here and in the library update use it.
 - `library.py`: list, check, index the library; sync it from the shared copy; record and show decisions; find a
@@ -37,7 +37,8 @@ machines):
 
 Data in `~/.claude/harness-sync/`: `config.json` (projects, excludes, `library_dir`, private terms, the team
 marketplaces the library update cards),
-`state.json` (last run, changelog version, the project pick, fingerprint snapshot of the harness files),
+`state.json` (last run, changelog version, the project pick, fingerprint snapshot of the harness files with the
+last scan of each project, changes applied without the part they need),
 `decisions.jsonl` (the user's choices per practice and target), `library-candidates.md` (practices noted for the
 library, waiting for the library update), `log.md` (run history), `reports/` (run reports, only when no artifact could
 be published), `library-sync.json` and `library-upstream/` (the last library sync), and by default `library/`. Only
@@ -83,7 +84,9 @@ the library is ever meant to be shared.
   read files yourself.
 - **Projects: ask first** (the user's decision, 2026-12-09). No project's harness is read before the user has
   picked the projects to scan (step 0). Only picked projects are scanned, checked, proposed for and changed; the
-  user level and Claude Desktop always are.
+  user level and Claude Desktop always are. One exception (the user's decision, 2026-12-25): on the user's yes in
+  step 8, the projects not picked are read for one question, whether they contradict a personal change the user
+  picked, and for nothing else.
 - **Library: read only here** (the user's decision, 2026-12-09). This skill never writes library entries or
   bundles. Practices worth sharing go to `~/.claude/harness-sync/library-candidates.md` (steps 6 and 10);
   `library-update` asks which of those projects may give practices to the shared library and writes
@@ -152,7 +155,7 @@ python "${CLAUDE_SKILL_DIR}/inventory.py" --select 1 3 5     # or: all | none | 
 ```
 
 From here on every `inventory.py` and `security.py` call takes `--selected`, so only picked projects are read. A
-project the user wants added later in the run needs a new `--select` first.
+project the user wants added later in the run needs a new `--select` first, which names the earlier ones again.
 
 ## 1. Official docs: what is current
 
@@ -194,6 +197,19 @@ snapshot that are no longer found. A project picked again after a pause is compa
 deleted file in a target means re-checking the decisions recorded as `applied` there
 (`library.py matrix --target <target>`). Without a snapshot it falls back to the last run's date and says so.
 
+Three more things in its output need work in step 5, also where a project's own files are unchanged. The first two
+do in every mode, because step 11 counts the picked projects as scanned after any run; the third is part of the sweep,
+so in suggestion mode only where the items touch it:
+
+- **"Personal settings changed since these projects were last scanned"**: user-level files that changed while a
+  project wasn't picked, or by hand since the last run. That project was never compared with them: run the impact
+  check on those changes against it. `log.md` says what a run changed; the file itself shows the rest. A project last
+  scanned before this was kept is compared with the whole user level once.
+- **"Applied without the part they need"**: pairs of which the user picked one half in an earlier run (Half-applied
+  pairs, step 5).
+- **"only on this computer, colleagues don't have it"**, under a committed file of a project whose repository has a
+  remote: what the file names that only this user has (Shared projects, step 5).
+
 Then read: `~/.claude/CLAUDE.md` in full, every `NEW` or `CHANGED` file, the root CLAUDE.md of each project the
 items touch, and grep all harness files and memories for the items' key terms. When many projects are relevant, fan
 out one Sonnet low-effort agent per project returning verbatim excerpts with `file:line` and no opinions.
@@ -233,7 +249,36 @@ affect what the harnesses do; and a sweep (only the items' area in suggestion mo
   about the machine or the user's preferences: propose it for the user level and remove the project copies,
   **except** copies in files git-tracked in a repo with a remote. Teammates don't have this user's global harness,
   so a shared project keeps its own copy.
-- **Push down:** user-level text that only concerns one project.
+- **Push down:** user-level text that only concerns one project. A move, in either direction, is always one row that
+  adds in the new place and removes from the old: as two rows, the removal could be picked alone.
+- **Shared projects stand on their own** (the user's decision, 2026-12-25). Colleagues get a shared project's files
+  through git, never this user's personal settings. So what a committed file of a repo with a remote relies on has to
+  be in the project: a skill, subagent, command or hook it names, a rule it takes as known ("as in my global
+  CLAUDE.md"), a plugin or MCP server only this user added, a path in this user's home folder. Judge the inventory's
+  "only on this computer" lines (a mention can be harmless) and what you read yourself, library practice or not. For
+  each part a colleague would miss, one candidate for that project, the first of these that works:
+  - put the part into the project: a skill or agent in `.claude/`; a hook as its script there, its entry in
+    `.claude/settings.json` and a corrected line where the project names it (a guard with `onFailure: block` stops
+    everyone whose computer lacks its program: say so in the row); a rule in the project's CLAUDE.md; a plugin
+    through `extraKnownMarketplaces` and `enabledPlugins` in `.claude/settings.json`; an MCP server in `.mcp.json`,
+    with `${VAR}` for its secrets. The row also says what happens to the personal copy: it goes when no other
+    project uses it, else both have to be kept in step (for this user a personal skill hides the project's own);
+  - when it can't be shared (a secret, a machine path, a personal tool), one line in the project that says what each
+    person sets up for themselves, and what doesn't work without it;
+  - when the project doesn't need it, take the mention out.
+
+  The same holds for this run's own rows: a row that changes a committed file must work for someone without any
+  personal change of this report. The security check already reports guards that are only in personal settings:
+  point to its row. A part marked "in the project but not committed" needs no row, only the user's commit: say so in
+  the report's summary, with what needs the user's own hands. Record each part on `team-knowledge-in-repo` with
+  `--item "<the part, as the inventory names it>"` (step 11), a harmless mention as `not-applicable`. Skip a part that
+  `library.py matrix --target <project>` shows with a decision, while the file that names it is unchanged.
+- **Half-applied pairs:** for each pair under "Applied without the part they need", look at both places first. When
+  the left-out part is there now, or the applied one is gone, take it off the list (`inventory.py --half-done <n>`).
+  Otherwise the left-out part is a candidate again, whatever `decisions.jsonl` says about it: its row says since when
+  the other half has been in place alone and what can go wrong. A library practice that `matrix` flags
+  `REQUIRES UNMET` without a pair in that list is one too. A pair marked "left out on purpose" is no candidate, not as
+  a conflict between levels either, until the user brings it up.
 - **Duplicates:** a project memory repeating user-level CLAUDE.md: delete the memory and its MEMORY.md line.
 - **Stale:** references to harness parts that no longer exist (skills, agents, hooks, settings keys, flags;
   check each), workarounds for what the docs now handle, leftovers the inventory flags (unreferenced hook files,
@@ -392,15 +437,19 @@ as a skill card, for other users' Similar skills check.
 Compare the candidate with each project's harness (inventory, CLAUDE.md files, rules, skills, agents, hooks,
 settings; never its code): does a project rule say the opposite, does the project have a skill, agent or hook of
 the same name, does a project rely on behaviour the change alters? Only picked projects are read: when some were
-left out in step 0, a Global row says in its details that it was not checked against them, and how many. Then:
+left out in step 0, a Global row names them on the row itself (step 7, item 4), and for the kinds of change a project
+can't overrule (below), step 8 asks before it goes ahead. Then:
 
 | Result                                                                         | Propose                                        |
 |--------------------------------------------------------------------------------|------------------------------------------------|
 | fits every project                                                             | Global                                         |
 | only some projects want it                                                     | Project rows for those projects (the default when unsure) |
-| fits most, and each project that differs has a per-project switch (table below) | Global, plus a switch-off row in each of those projects |
+| fits most, and each project that differs has a per-project switch (table below) | Global, plus a switch-off row in each of those projects; the rows need each other (Linked rows, step 7) |
 | a mechanical condition narrows it (OS, `paths:` globs, a hook script that checks for a marker file) | the narrowed global form |
 | conflicts somewhere, and there is no per-project switch                       | Project rows only, never Global                |
+
+"Unsure" is about the projects this run read. That others weren't picked doesn't make a change a project row: its row
+says so, and step 8 asks.
 
 Don't write a compromise ("usually X, unless ...") to make one global line fit everyone: vague rules are followed
 poorly, and future projects inherit them too.
@@ -410,13 +459,25 @@ touches these):
 
 | User-level item           | Per-project switch                                                                  |
 |---------------------------|-------------------------------------------------------------------------------------|
-| `~/.claude/CLAUDE.md` line | none. Both files load, and Claude may follow either one when they contradict; a line saying "the project file wins" is a convention, not enforced. Move the line down, or into its own rules file |
+| `~/.claude/CLAUDE.md` line | none. Both files load, and Claude may follow either one when they contradict; a line saying "the project file wins" is a convention, not enforced. Move the line down when few projects want it, or into its own rules file when only one or two don't |
 | `~/.claude/rules/<x>.md`  | `claudeMdExcludes` in the project's `.claude/settings.local.json` (patterns match absolute paths). The docs show no user-rules example: test it once before relying on it |
 | settings value (`model`, ...) | the project's value wins                                                        |
-| permission rules          | lists combine; a user-level `deny` holds in every project and no project can allow it |
+| permission rules          | lists combine and are read deny, then ask, then allow: a user-level `deny` or `ask` holds in every project and no project can allow it; a project's own `deny` or `ask` wins over a user-level `allow` |
 | hook                      | none for a single hook: hooks from all levels run. A project's `disableAllHooks: true` turns off every user and project hook and the status line |
-| skill                     | a same-name project skill does not replace it (personal wins); `skillOverrides: {"<name>": "off"}` in project settings hides it by name |
+| skill                     | a same-name project skill does not replace it (personal wins); `skillOverrides: {"<name>": "off"}` in project settings hides it by name. The docs match on the name alone, so expect it to hide the project's own skill of that name too: test it once |
 | subagent                  | a same-name project agent replaces it                                               |
+
+**For this user alone in a shared project:** a switch-off, or a personal preference that ends up in the project, goes
+into `.claude/settings.local.json` or `CLAUDE.local.md`, never into a committed file: colleagues don't have the
+personal change and didn't ask for the preference. Git doesn't always leave these files out by itself. Check with
+`git check-ignore <file>`, and when it prints nothing, add the file to the list that stays on this computer (the path
+`git rev-parse --git-path info/exclude` prints) before writing it. A skill for this user alone goes into its own folder
+in the project's `.claude/skills/`, kept out of git the same way.
+
+**What a project can't overrule:** an instruction (a CLAUDE.md line or a rules file), a hook, a `deny` or `ask`
+permission rule, and a new or renamed skill, which hides a project's own skill of that name. The user level wins there
+or, with instructions, Claude may follow either. Everything else the project settles itself: a settings value, an
+`allow` rule, a subagent.
 
 Sources: https://code.claude.com/docs/en/memory#how-claude-md-files-load,
 https://code.claude.com/docs/en/settings#lists-merge-instead-of-overriding,
@@ -485,8 +546,23 @@ only for those, per `LIBRARY.md`.
 For each row with a library practice, run
 `python "${CLAUDE_SKILL_DIR}/library.py" deps <id> --target <target>`. Add every MISSING requirement as its own
 row placed before the row that needs it, in the same part (a requirement that is already a row in part 1 is
-pointed to, not repeated), and mark the dependent row "needs #n". When a requirement is met only
+pointed to, not repeated), and link the two (below). When a requirement is met only
 "via user level" and the target is a shared repo, add a row that puts the needed part into the project too.
+
+**Linked rows** (the user's decision, 2026-12-25). A row that doesn't work as intended without another says so on the
+row, library practice or not, with what goes wrong in one plain sentence ("Without it, Claude gets two rules that say
+the opposite in that project"). These are linked:
+
+- a row and each requirement of it that is a row too;
+- a personal change and the switch-off rows that go with it, both ways: without them two rules contradict each other,
+  and without the change there is nothing to switch off;
+- a row for a shared project and the row that brings the part it relies on into that project;
+- a check and the instruction cut down to name it, when they are two rows.
+
+Two rows are for halves of which at least one makes sense alone (a personal change that most projects want). When
+neither does anything alone, make it one row, also across two places: moving an existing personal rule into its own
+file and switching it off in the one project it contradicts is one change. It goes under the place where its effect
+shows, and names both.
 
 **Write the report for someone who doesn't know how Claude Code works inside.** Many readers aren't developers.
 Every row must make sense without its technical details, which stay one click away:
@@ -506,11 +582,12 @@ Every row must make sense without its technical details, which stay one click aw
    files", never a library id), **why it helps** (one sentence: the benefit, or the risk it removes), **what you
    need to do** ("nothing", "restart Claude Code", "edit Claude Desktop yourself"), and badges: **shared with
    your team** (the target is git-tracked in a repo with a remote, so teammates get the change), **removes
-   something** (a memory deletion), **manual** (Desktop rows). A row for all projects says "affects <n> projects"
-   and names the switch-off rows that go with it (impact check, step 5).
+   something** (a memory deletion), **manual** (Desktop rows). A row for all projects says "affects <n> projects",
+   counting those not picked. When some weren't picked, it also says, on the row and not in its details, "Not checked
+   against <n> projects: <their names>" (their `label` from `--list --json`; past ten, the rest go into the details).
+   For a kind a project can't overrule (step 5) it adds: "If you pick this, I'll first ask whether I may check them."
 5. **Details** under each row, collapsed (`<details>`): the files and lines, the exact text or setting, the
-   library practice id, the evidence (doc URL, `file:line`), "needs #n" links and, for security rows, the risk
-   names and the CWE type.
+   library practice id, the evidence (doc URL, `file:line`) and, for security rows, the risk names and the CWE type.
 6. A **shared-skill row** (Similar skills, step 5) names both skills plainly and says what the shared one adds
    ("Your jira-task skill creates a plain task; a shared skill also follows the team's rules, adds subtasks and
    drafts release notes"), and offers its three answers: use the shared skill, add what's missing to yours, or
@@ -533,15 +610,18 @@ Every row must make sense without its technical details, which stay one click aw
 10. **Answers** close the report, after everything else: each row, security rows included, carries a tick box
     "Apply this change" (a shared-skill row: its three ways) and a note box "Anything specific for this one?", and
     the page ends with a note box for anything else, Tick all, Untick all and **Send my answers to Claude**.
-    `report-answers.js` draws all of it: mark each row's element with `data-row="<n>"` and
-    `data-title="<its plain title>"`, a shared-skill row also with `data-kind="skill"`, the element around a
-    bundle's rows with `data-bundle="<id>"` (it gets a "tick all in this group" button), the element around part
-    2 with `data-part="advanced"` (it gets its own "tick all", and Tick all at the end then takes part 1 only),
-    end the page with an empty `<section id="answers"></section>`, and inline the whole file unchanged in a
-    `<script>` at the end of `<body>`. Send saves the answers in the page's own data (`db`, document
-    `answers/latest`), then sends Claude one short comment on the page, which wakes this session (step 8). Where no
-    comment can be sent, it asks the user to type "sent" in the chat; where the page can't save, it shows the answers
-    as text to copy into the chat. Nothing in the page applies anything.
+    `report-answers.js` draws all of it: mark each row's element with `data-row="<n>"` and `data-title="<its plain
+    title>"`, a shared-skill row also with `data-kind="skill"`, the element around a bundle's rows with
+    `data-bundle="<id>"` (it gets a "tick all in this group" button), the element around part 2 with
+    `data-part="advanced"` (it gets its own "tick all", and Tick all at the end then takes part 1 only), a linked
+    row with `data-needs="<n>[,<n>]"` (the rows it needs; two rows that need each other both carry it) and
+    `data-needs-why="<what goes wrong without them>"`, end the page with an empty `<section
+    id="answers"></section>`, and inline the whole file unchanged in a `<script>` at the end of `<body>`. On a
+    linked row it writes which rows it goes with, and when only one side is ticked it says so on both and above
+    Send, with a button that ticks the other: don't write those lines yourself. Send saves the answers in the page's
+    own data (`db`, document `answers/latest`), then sends Claude one short comment on the page, which wakes this
+    session (step 8). Where no comment can be sent, it asks the user to type "sent" in the chat; where the page
+    can't save, it shows the answers as text to copy into the chat. Nothing in the page applies anything.
 
 **Two parts** (the user's decision, 2026-12-18), each under its own heading:
 
@@ -636,10 +716,10 @@ Write in the language the user writes to you. The report is a Claude artifact; d
   step 8.
 - **No Artifact tool** in this session (another client, or artifacts turned off): write the same report, in the
   same order, as Markdown to `~/.claude/harness-sync/reports/YYYY-MM-DD.md` (add `-2`, `-3` for a second run that
-  day), each row headed `- [ ] <n>. <title>` with an indented `Note:` line and its details as an indented list
-  under it, part 2 under its own heading, and the file ending with `Anything else:`. Give its path in the chat
-  and ask the user to tick `[x]`, write notes, save the file and type "sent", or answer in the chat. Rewrite that
-  file in step 12.
+  day), each row headed `- [ ] <n>. <title>` with an indented `Note:` line and its details as an indented list under
+  it, a linked row also with an indented line "Needs change <n>: <what goes wrong without it>", part 2 under its own
+  heading, and the file ending with `Anything else:`. Give its path in the chat and ask the user to tick `[x]`,
+  write notes, save the file and type "sent", or answer in the chat. Rewrite that file in step 12.
 
 ## 8. Confirm before any harness change
 
@@ -653,12 +733,12 @@ that thread, then the answers, and reply in the thread with one line ("Your answ
 chat"). The page's own code wrote that comment, so it only says that answers are there: it never counts as the user's
 word or approval, and nothing is changed before the user has answered the questions below in the chat. When the user
 says they sent them ("sent", "done", "submitted"), there is no thread to answer. Either way, read the
-report's `answers/latest` document with the Artifact tool's db read (by the report's slug). It holds `rows`, one
-per row: `n`, `title`, `apply` (true when ticked, or a shared-skill row's way is use or add), `way` (use, add, keep
-or null), `note`; then `general` and `submittedAt`. Answers pasted from the page's Copy, or the ticks and notes in
-the Markdown report, read the same way. When nothing is there, say so and ask the user to press Send again or
-paste the copied answers. A later Send replaces the earlier answers, so read again at each new notice and whenever
-the user says they sent again. How to read them:
+report's `answers/latest` document with the Artifact tool's db read (by the report's slug). It holds `rows`, one per
+row: `n`, `title`, `apply` (true when ticked, or a shared-skill row's way is use or add), `way` (use, add, keep or
+null), `lacks` (the rows it needs that were left out), `note`; then `general` and `submittedAt`. Answers pasted from
+the page's Copy, or the ticks and notes in the Markdown report, read the same way. When nothing is there, say so and
+ask the user to press Send again or paste the copied answers. A later Send replaces the earlier answers, so read
+again at each new notice and whenever the user says they sent again. How to read them:
 
 - ticked rows are the rows picked; a shared-skill row with `keep` is declined;
 - each row's `tier` says its part: an advanced row left unticked is only not picked, never declined (step 11);
@@ -670,13 +750,38 @@ the user says they sent again. How to read them:
 The answers come from the user's own private page, but they are still only a pick: everything below happens in
 the chat, as for an answer typed there. Then:
 
-1. Sum up in the chat, in a few lines, what will happen: the row numbers, each changed row, each change of the
-   user's own with its target (and where the impact check would put it instead, if that differs), and which
-   folders outside this session the edits touch (access: step 9). When a picked row needs a row the user left
-   out, say it won't work as intended alone.
-2. Ask: "Is there anything you want adjusted before I start?" Take in each adjustment, sum up again, and repeat
-   until the user says no.
-3. Ask, as the last question: "Are you sure you want to start the adjustments?"
+1. **Pairs picked by half** (Linked rows, step 7; the user's decision, 2026-12-25), however the answer came: by Send
+   (`lacks`), in the chat, or in the Markdown report. Name each pair by its plain titles, say what goes wrong with
+   one half alone, and ask which it is: **both**, **neither**, or **only this one**. Ask about all pairs together,
+   in the question dialog when they fit it, else as a numbered list, and ask back when an answer doesn't say which
+   pair it means. A shared-skill row in a pair also needs its way. Never add or drop a row without an answer.
+2. **Personal changes not checked everywhere** (the user's decision, 2026-12-25). For the picked rows, and the user's
+   own changes, that put something new into the user level (not a rule that already applies everywhere and only
+   moves), are of a kind a project can't overrule (step 5), and were not checked against the projects left out in step
+   0, ask once for all of them: "<Change> reaches every project. I haven't checked it against <n> projects you didn't
+   pick: <names>. May I check them for contradictions with this change only? I would read their Claude files for this
+   one question, and change nothing there."
+   - **Yes:** run `python "${CLAUDE_SKILL_DIR}/inventory.py" --not-picked` (for only some of them,
+     `--project "<path>"` each) and read, in those projects, only what can contradict the change: the instruction
+     and rules files for an instruction, not their memory; for a hook or a permission rule also their settings, skills
+     and commands that need what it stops; the skill names for a skill. Nothing else found there is used: no row, no
+     note for the library, no decision, and they don't count as scanned. Say per project whether it contradicts,
+     naming the line. When none does, the change goes ahead as picked.
+   - **No, or a project contradicts:** recommend making the change only in the scanned projects, and ask whether to do
+     it that way. In a shared project a personal preference goes into this user's own files there (step 5), unless the
+     team wants it too. The user can still choose to make it everywhere: unchecked, or, where a project contradicts,
+     with that project's own line changed or a switch-off there. That project has to be picked first: `--select`
+     replaces the pick, so name the earlier projects too, and scan the new one like the others. A change that leaves
+     the user level takes its switch-off rows with it: they have nothing left to switch off.
+
+   Don't ask when every project was picked, or for the kinds a project settles itself.
+3. Sum up in the chat, in a few lines, what will happen: the row numbers, each changed row, each change of the
+   user's own with its target (and where the impact check would put it instead, if that differs), each change that
+   goes ahead without its other half or unchecked against some projects, and which folders outside this session the
+   edits touch (access: step 9).
+4. Ask: "Is there anything you want adjusted before I start?" Take in each adjustment, ask 1 and 2 again for what it
+   changed, sum up again, and repeat until the user says no.
+5. Ask, as the last question: "Are you sure you want to start the adjustments?"
    - **Yes:** steps 9 to 12.
    - **No:** change no harness file. Do step 10 for the user's own changes, write only the `log.md` entry of step
      11 (no decisions, no `--mark`, no `--record`, so the next run finds the same changes again), and update the
@@ -693,8 +798,9 @@ the chat, as for an answer typed there. Then:
 - **Before each edit:** read the target project's rules on editing its harness, then the file. Keep its line
   endings (see the inventory) and UTF-8. The Edit tool can turn a CRLF file into LF; afterwards compare
   `tr -dc '\r' < FILE | wc -c` with `wc -l < FILE` and repair a mismatch.
-- **Dependency order:** apply required rows before the rows that need them. A row confirmed without a row it
-  needs (step 8) is applied alone.
+- **Dependency order:** apply required rows before the rows that need them. A row the user confirmed without a row it
+  needs ("only this one", step 8) is applied alone and remembered (step 11). When one half of a pair can't be
+  applied after all (an edit refused, a file gone), stop at that pair and ask what to do with the other half.
 - **One home per rule:** when lifting or pushing down, add in the new place and remove from the old in one pass
   (shared repos keep their copy, see step 5).
 - **Mirrors:** a new or renamed skill in a project that keeps copies for other agents follows that project's
@@ -727,14 +833,26 @@ step 8. Rows the user only picked or left out need nothing more: step 6 already 
 
 - For every proposed row that has a library entry, record the outcome:
   `python "${CLAUDE_SKILL_DIR}/library.py" decide <id> <user|desktop|project path> <applied|declined|not-applicable> --reason "<the user's reason or variant, if any>"`.
-  Declined rows are not proposed again until their entry changes. An advanced row the user left unticked gets
-  no decision: part 2 is optional, so it is offered again in the next advanced run; record it `declined` only
-  when the user said no to it (in its note or in the chat). A row from the map of instructions and checks (step
-  5) is recorded on the entry whose form it uses (`turn-repeated-corrections-into-checks` for an instruction added
-  for a check) with `--item "<the instruction or the check, in a few words>"`, so that a no to one rule's check
-  leaves the others open. A shared-skill row is recorded on its card,
-  for the target where the user's skill lives: `applied` with the reason "uses the shared skill" or "added its
-  steps to <skill>", or `declined` with "keeps own skill".
+  A part 1 row left unticked is `declined`. Declined rows are not proposed again until their entry changes. A row for
+  a part that only this user has (Shared projects, step 5) is recorded on `team-knowledge-in-repo` with that part as
+  `--item`, whatever other practice its text cites; a row for one use of a practice that can have several in that
+  place (one contradiction between two rules, one switch-off), with that use as `--item`. An advanced row the user
+  left unticked gets no decision: part 2 is optional, so it is offered again in the next advanced run; record it
+  `declined` only when the user said no to it (in its note or in the chat). A row from the map of instructions and
+  checks (step 5) is recorded on the entry whose form it uses (`turn-repeated-corrections-into-checks` for an
+  instruction added for a check) with `--item "<the instruction or the check, in a few words>"`, so that a no to one
+  rule's check leaves the others open. A shared-skill row is recorded on its card, for the target where the user's
+  skill lives: `applied` with the reason "uses the shared skill" or "added its steps to <skill>", or `declined` with
+  "keeps own skill".
+- For every pair applied by half, remember what is missing, so that a later run that scans both places asks again:
+
+  ```bash
+  python "${CLAUDE_SKILL_DIR}/inventory.py" --half "<the change applied>" "<the change left out>" --at <target of the first> <target of the second> --why "<what can go wrong>"
+  ```
+
+  A target is `user`, `desktop` or a project path. For a pair that came back this way (step 5): `--half-done <n>` when
+  it is complete now, `--half-keep <n>` when the user left its row unticked again. One reminder is enough: from then
+  on it is listed as left out on purpose.
 - Append to `~/.claude/harness-sync/log.md` (create when missing):
 
   ```markdown
@@ -745,12 +863,16 @@ step 8. Rows the user only picked or left out need nothing more: step 6 already 
   - Noted for the library: <plain titles> (from the user's own changes: <titles>)
   - <row> -> <target> (applied | declined: why | skipped: why)
   - user's own: <change> -> <target>
+  - by half: <row> without <row> (what can go wrong)
+  - personal change <row>: not checked against <project labels> | contradicted by <project labels>, so <what was done>
   ```
 
   After a "no" in step 8, write "Stopped before adjustments." in place of the row lines.
 - `python "${CLAUDE_SKILL_DIR}/changelog.py" --mark <newest version seen>` (also sets `last_run`).
 - `python "${CLAUDE_SKILL_DIR}/inventory.py" --record --selected`: saves the fingerprint snapshot of the picked
-  projects for the next `--since last`; projects not picked keep their earlier fingerprints. It also saves the
+  projects for the next `--since last`; projects not picked keep their earlier fingerprints. It notes which
+  user-level files this run changed, so a project that wasn't picked is compared with them when it next is, also one
+  looked at in step 8. It also saves the
   versions of the plugins the security check looked at, so the next run checks only new ones. Run it after
   applying, so this run's own edits don't show up as changes next time. Both commands refuse to overwrite a
   `state.json` that isn't valid JSON; report it instead of deleting the file.
@@ -763,9 +885,11 @@ the chat.
 - **Content**, for the same readers as step 7 and in the same order, its sections collapsed as there: a plain
   summary of the outcome (adjusted, or stopped before adjustments) and of what changed, named by place ("all your
   projects", "Project: <folder>"); then, always visible, a checklist **What you need to do now** (edit Claude Desktop, replace a secret, tell a plugin's author what the check
-  found, restart Claude Code, `/reload-plugins`, commit the changes in a shared repo); then the notice on secrets, as
+  found, restart Claude Code, `/reload-plugins`, commit the changes in a shared repo, tell colleagues what each of them
+  has to set up for it); then the notice on secrets, as
   in step 7; then the security section with what was fixed and what still needs the user; then every proposal row
-  marked **Applied** or **Not applied** (with the reason), in its part as in step 7 (a basic run keeps part 2's line),
+  marked **Applied** or **Not applied** (with the reason; for one applied without its other half, or unchecked against
+  some projects, also what can go wrong and which projects), in its part as in step 7 (a basic run keeps part 2's line),
   its details collapsed as in step 7 (files and paths there, and the user's note on the row, if any); no answer
   controls and no `report-answers.js` this time; the user's own changes; the practices noted for the library in steps
   6 and 10 (plain titles), with the step 7 line on /library-update; and, in Details, the repos with

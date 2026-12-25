@@ -7,7 +7,7 @@ frontmatter, settings summaries and auto-memory counts.
 
 It never prints file bodies, settings values that can hold credentials (env,
 MCP server config) or anything from ~/.claude.json except project paths. The only
-file it writes is ~/.claude/harness-sync/state.json, and only with --record or --select.
+file it writes is ~/.claude/harness-sync/state.json, and only with --record, --select and the --half options.
 
 Usage:
   python inventory.py --list [--json] # the projects that can be scanned, numbered, last pick marked;
@@ -18,6 +18,9 @@ Usage:
   python inventory.py --selected      # user level + Claude Desktop + the picked projects
   python inventory.py                 # user level + Claude Desktop + every project
   python inventory.py --project PATH  # user level + Claude Desktop + one project
+  python inventory.py --not-picked    # only the projects that can be scanned but were not picked: for one
+                                      # question the user said yes to (does a personal change contradict
+                                      # them?); compares and saves nothing
   python inventory.py --memories      # also list each memory's type, name and description
   python inventory.py --since last    # compare with the snapshot of the last scan-and-repair run
   python inventory.py --since 2026-11-01   # mark files modified on or after a date
@@ -26,12 +29,24 @@ Usage:
                                       # and the others keep their earlier entries; also saves the
                                       # versions of the plugins security.py checks, which it then
                                       # skips until they change
+  python inventory.py --half "APPLIED" "LEFT OUT" --at TARGET TARGET [--why "..."]
+                                      # remember a change applied without the part it needs; a later
+                                      # inventory that covers both places (user, desktop or a project
+                                      # path) lists it again
+  python inventory.py --half-keep 2   # the user leaves this half out on purpose: listed as such from now on
+  python inventory.py --half-done 1 3 # forget these: the other half was added, or the change is gone
 
 The snapshot is a SHA-256 fingerprint of every harness file, grouped by level
 (user, desktop, each project). It holds no file content. Against it, --since last
 marks files NEW or CHANGED, lists deleted files and new projects, and (in a full
-scan) projects no longer scanned. Without a snapshot it falls back to the
-last_run date in state.json.
+scan) projects no longer scanned. It also keeps the run each project was last
+scanned in and which user-level files each run found changed, so every inventory
+can name the personal changes a project was never compared with. Without a
+snapshot --since last falls back to the last_run date in state.json.
+
+In a project whose repository has a remote, a committed file that names something
+only this user has (a personal skill, subagent, command or hook script, a plugin
+installed for the user alone, a path in the home folder) gets a line that says so.
 
 Projects come from the `projects` map in ~/.claude.json, plus `extra_projects` and
 the children of `scan_parents` in ~/.claude/harness-sync/config.json. Paths that
@@ -78,6 +93,7 @@ DEFAULT_EXCLUDE = ["?:/windows/*", "*/appdata/*"]
 PRUNE = {"node_modules", "target", "build", "dist", "out", "bin", "obj", "venv", "__pycache__",
          "coverage", "vendor"}
 NESTED_DEPTH = 4
+ONLY_HERE_MAX = 8  # mentions of personal parts listed per shared file
 INSTRUCTION_NAMES = {"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md"}
 ROOT_FILES = ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md", "AGENTS.md", "GEMINI.md",
               ".github/copilot-instructions.md"]
@@ -465,6 +481,82 @@ def collect(root: Path, base: Path, is_user: bool) -> tuple[list[tuple[Path, lis
     return entries, notes
 
 
+def personal_parts() -> list[tuple[str, str]]:
+    """(name, kind) of what only this user has: the user level's skills, commands, subagents and hook scripts, and
+    the plugins installed for the user rather than for a project."""
+    out = {(p.parent.name, "skill") for p in (CONFIG_DIR / "skills").glob("*/SKILL.md")}
+    out |= {(p.stem, "command") for p in (CONFIG_DIR / "commands").rglob("*.md")}
+    out |= {(frontmatter(p).get("name") or p.stem, "agent") for p in (CONFIG_DIR / "agents").rglob("*.md")}
+    out |= {(p.name, "hook") for p in (CONFIG_DIR / "hooks").glob("*") if p.is_file()}
+    out |= {(e["id"].rpartition("@")[0], "plugin") for e in installed_plugins() if e["scope"] == "user"}
+    return sorted((n, k) for n, k in out if n)
+
+
+def names_part(name: str, kind: str) -> re.Pattern:
+    """Where a text names a personal part: a hook by its file name, a plugin as `plugin:skill`, the others as
+    `/name`, in backticks, or next to the word for what it is ("the name skill"). A bare word is no mention."""
+    n = re.escape(name)
+    if kind == "hook":
+        return re.compile(rf"(?<![\w.-]){n}(?![\w-])", re.I)
+    if kind == "plugin":
+        return re.compile(rf"(?<![\w.-]){n}:(?=[a-z])", re.I)
+    word = "(?:skill|command|sub-?agent|agent)"
+    return re.compile(rf"(?<![\w./~-])/{n}(?![\w/:.-]*[\w/])|`{n}`|\b{word}\s+[\"']?{n}(?![\w-])"
+                      rf"|(?<![\w-]){n}[\"']?\s+{word}\b", re.I)
+
+
+def personal_path() -> re.Pattern:
+    """A path in this user's home folder written out in full, or one under ~/.claude. Not ~ alone: ~/.ssh is a folder
+    everyone has. Nor the memory folder and the login file, which each person has too."""
+    sep = r"[\\/]+"
+    parts = [re.escape(x) for x in re.split(r"[\\/]+", str(HOME))]
+    if re.fullmatch(r"[A-Za-z]:", parts[0]):
+        parts[0] = f"(?:{parts[0]}|/{parts[0][0]})"  # Git Bash writes C: as /c
+    tilde_home = r"(?:~|\$HOME|\$\{HOME\}|%USERPROFILE%|\$env:USERPROFILE)"
+    tail = r"[\w.*<>\\/-]+"
+    return re.compile(sep.join(parts) + sep + tail
+                      + "|" + tilde_home + sep + r"\.claude" + sep + r"(?!projects\b|\.credentials)" + tail, re.I)
+
+
+def only_here(root: Path, files: list[Path]) -> dict[str, list[str]]:
+    """norm(path) -> the things a shared file names that only this user has, with their first line. `files` are the
+    project's committed harness files: a part the project holds but hasn't committed is still missing for the others,
+    and says so. A hint to read by: names and paths only, never the line's text."""
+    base = root / ".claude"
+    here = {p: p.parent.name for p in (base / "skills").glob("*/SKILL.md")}
+    here |= {p: p.stem for sub in ("commands", "agents") for p in (base / sub).rglob("*.md")}
+    here |= {p: p.name for p in (base / "hooks").glob("*") if p.is_file()}
+    committed = {norm(f) for f in files}
+    own = {name.lower() for p, name in here.items() if norm(p) in committed}
+    enabled = (load_json(base / "settings.json") or {}).get("enabledPlugins")
+    if isinstance(enabled, dict) and norm(base / "settings.json") in committed:
+        own |= {k.rpartition("@")[0].lower() for k, v in enabled.items() if v}
+    waiting = {name.lower() for name in here.values()} - own
+    parts = [(n, k, names_part(n, k)) for n, k in personal_parts() if n.lower() not in own]
+    path = personal_path()
+    out: dict[str, list[str]] = {}
+    for f in files:
+        found: dict[str, int] = {}
+        for i, line in enumerate(read_text(f).splitlines(), 1):
+            for m in path.finditer(line):
+                p = m.group(0).rstrip(".")
+                # A path to one of the parts counts as its name, so that a part has one name in the list.
+                if not any(re.search(rf"/{k}s/{re.escape(n)}(?![\w-])", p.replace("\\", "/"), re.I)
+                           for n, k, _ in parts):
+                    found.setdefault(shorten(mask(p), 200), i)
+            for name, kind, rx in parts:
+                if rx.search(line) or re.search(rf"\.claude[\\/]+{kind}s[\\/]+{re.escape(name)}(?![\w-])", line, re.I):
+                    found.setdefault(f"{kind} {name}", i)
+        if found:
+            hits = []
+            for what, i in found.items():
+                late = ", in the project but not committed" if what.partition(" ")[2].lower() in waiting else ""
+                hits.append(f"{what} (line {i}{late})")
+            out[norm(f)] = hits[:ONLY_HERE_MAX] + ([f"and {len(hits) - ONLY_HERE_MAX} more"]
+                                                   if len(hits) > ONLY_HERE_MAX else [])
+    return out
+
+
 def memory_summary(proj_dir: Path, detail: bool) -> list[str]:
     mem = proj_dir / "memory"
     if not mem.is_dir():
@@ -505,13 +597,16 @@ def memory_summary(proj_dir: Path, detail: bool) -> list[str]:
     return out
 
 
-def print_level(title: str, root: Path, base: Path, is_user: bool, mem_dir: Path | None, detail: bool) -> bool:
+def print_level(title: str, root: Path, base: Path, is_user: bool, mem_dir: Path | None, detail: bool,
+                hints: bool = True) -> bool:
     global LEVEL
     LEVEL = "user" if is_user else show(root)
     entries, notes = collect(root, base, is_user)
     gdesc, tracked = git_info(base if is_user else root)
     if tracked is not None:
         tracked = tracked_set(base if is_user else root, [p for p, _ in entries])
+    shared = tracked if hints and not is_user and tracked and ", remotes: " in gdesc else set()
+    personal = only_here(root, [p for p, _ in entries if norm(p) in shared]) if shared else {}
     mem_lines = memory_summary(mem_dir, detail) if mem_dir else []
     if not entries and not notes and not (mem_dir and (mem_dir / "memory").is_dir()):
         return False
@@ -528,6 +623,8 @@ def print_level(title: str, root: Path, base: Path, is_user: bool, mem_dir: Path
         print(f"- {rel}: {file_info(p)}{track}")
         for d in details:
             print(f"    {d}")
+        if norm(p) in personal:
+            print(f"    only on this computer, colleagues don't have it: {', '.join(personal[norm(p)])}")
     for n in notes:
         print(f"- {n}")
     return True
@@ -682,6 +779,44 @@ def plugins_to_check(roots: list[Path]) -> tuple[list[dict], dict[str, list[str]
     return check, skipped
 
 
+def user_changes(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
+    """What changed at the user level between two fingerprints: {file under ~/.claude: new, changed or deleted}.
+    A skill counts as one entry, its folder."""
+    def grouped(files: dict[str, str]) -> dict[str, dict[str, str]]:
+        out: dict[str, dict[str, str]] = {}
+        for p, digest in files.items():
+            rel = show(os.path.relpath(p, CONFIG_DIR))
+            parts = rel.split("/")
+            out.setdefault("/".join(parts[:2]) + "/" if parts[0] == "skills" and len(parts) > 2 else rel,
+                           {})[norm(p)] = digest
+        return out
+
+    a, b = grouped(old), grouped(new)
+    return {k: "new" if k not in a else "deleted" if k not in b else "changed"
+            for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)}
+
+
+def merge_changes(steps: list[dict[str, str]]) -> dict[str, str]:
+    """Several user_changes() in a row as one: a file that came new and then changed is still new."""
+    out: dict[str, str] = {}
+    for step in steps:
+        for k, v in step.items():
+            out[k] = "new" if v == "changed" and out.get(k) == "new" else v
+    return dict(sorted(out.items()))
+
+
+def scan_log(snap) -> tuple[int, dict[str, dict], list[dict]]:
+    """From a snapshot: its run number (0 when it was saved before runs were counted), {level_key(project): {run,
+    on} of its last scan}, and the user-level changes per run, oldest first: [{run, on, files}]."""
+    snap = snap if isinstance(snap, dict) else {}
+    run = snap.get("run") if isinstance(snap.get("run"), int) else 0
+    scans = snap.get("scans") if isinstance(snap.get("scans"), dict) else {}
+    log = snap.get("user_changes") if isinstance(snap.get("user_changes"), list) else []
+    return (run, {level_key(k): v for k, v in scans.items() if isinstance(v, dict) and isinstance(v.get("run"), int)},
+            [c for c in log if isinstance(c, dict) and isinstance(c.get("run"), int)
+             and isinstance(c.get("files"), dict)])
+
+
 def save_snapshot(scanned: set[str], picked: set[str] | None = None) -> int:
     st = load_state()
     if st is None:
@@ -691,19 +826,33 @@ def save_snapshot(scanned: set[str], picked: set[str] | None = None) -> int:
     # so that the next --since last doesn't report it as a new project again.
     levels = {k: dict(sorted(SEEN.get(k, {}).items())) for k in sorted(set(SEEN) | scanned)}
     kept = 0
+    snap = st.get("snapshot")
+    old = snap.get("levels") if isinstance(snap, dict) else None
+    old = old if isinstance(old, dict) else {}
     if picked is not None:
         # Projects the user didn't pick were not read: keep their earlier fingerprints, so the next run that
         # picks one compares it with the last time it was scanned. A picked project that is gone drops out.
-        snap = st.get("snapshot")
-        old = snap.get("levels") if isinstance(snap, dict) else None
         now = {level_key(k) for k in levels}
-        for k, v in (old if isinstance(old, dict) else {}).items():
+        for k, v in old.items():
             lk = level_key(k)
             if k not in ("user", "desktop") and lk not in now and lk not in picked and isinstance(v, dict):
                 levels[k] = v
                 kept += 1
         levels = dict(sorted(levels.items()))
-    st["snapshot"] = {"recorded": datetime.now().isoformat(timespec="minutes"), "levels": levels}
+    # A personal change reaches every project, also those this run didn't read: note what changed at the user level
+    # since the last snapshot and the run each project was scanned in, so the next run that picks one of them can
+    # name the changes it was never compared with. Changes every project has been compared with drop out.
+    last, scans, log = scan_log(snap)
+    run, on = last + 1, f"{datetime.now():%Y-%m-%d}"
+    fresh = {level_key(k) for k in scanned}
+    scans = {k: {"run": run, "on": on} if level_key(k) in fresh else scans[level_key(k)]
+             for k in levels if k not in ("user", "desktop") and (level_key(k) in fresh or level_key(k) in scans)}
+    if isinstance(old.get("user"), dict):
+        changed = user_changes(old["user"], levels.get("user", {}))
+        log += [{"run": run, "on": on, "files": changed}] if changed else []
+    oldest = min((s["run"] for s in scans.values()), default=run)
+    st["snapshot"] = {"recorded": datetime.now().isoformat(timespec="minutes"), "run": run, "scans": scans,
+                      "user_changes": [c for c in log if c["run"] > oldest], "levels": levels}
     # The plugin versions the security check looked at in this run: the next run checks only new plugins and new
     # versions. Plugins of projects not scanned keep their earlier entries.
     checked, _ = plugins_to_check([Path(k) for k in scanned if k not in ("user", "desktop")])
@@ -717,6 +866,91 @@ def save_snapshot(scanned: set[str], picked: set[str] | None = None) -> int:
     print(f"Recorded a snapshot of {files} harness files (user level, Claude Desktop, {projects} projects{extra}) "
           f"and the versions of {len(checked)} plugins the security check looked at in {show(STATE_FILE)}")
     return 0
+
+
+# ---------- changes applied without the part they need: remembered until settled ----------
+
+def load_halves(st: dict) -> list[dict]:
+    items = st.get("half_applied")
+    return [h for h in items if isinstance(h, dict) and isinstance(h.get("n"), int)] if isinstance(items, list) else []
+
+
+def add_half(applied: str, left_out: str, at: list[str], why: str) -> int:
+    st = load_state()
+    if st is None:
+        print(f"ERROR: {show(STATE_FILE)} is not valid JSON; fix or remove it, then try again")
+        return 1
+    places = []
+    for t in at:
+        t = t.strip()
+        if t.lower() not in ("user", "desktop") and not os.path.isdir(os.path.expanduser(t)):
+            print(f"ERROR: a target is user, desktop or an existing project folder, not {t!r}. Nothing saved")
+            return 2
+        places.append(t.lower() if t.lower() in ("user", "desktop")
+                      else show(os.path.abspath(os.path.expanduser(t))))
+    texts = [" ".join(t.split()) for t in (applied, left_out)]
+    if not all(texts):
+        print("ERROR: name both the change applied and the one left out. Nothing saved")
+        return 2
+    halves = load_halves(st)
+    new = {"applied": texts[0], "applied_at": places[0], "left_out": texts[1], "left_out_at": places[1]}
+
+    def key(h: dict) -> tuple:
+        return tuple(level_key(str(h.get(k))) if k.endswith("_at") else str(h.get(k)).lower() for k in new)
+
+    same = next((h for h in halves if key(h) == key(new)), None)
+    n = same["n"] if same else max((h["n"] for h in halves), default=0) + 1
+    entry = {"n": n, "on": f"{datetime.now():%Y-%m-%d}", **new, "why": " ".join(why.split())}
+    st["half_applied"] = sorted([h for h in halves if h is not same] + [entry], key=lambda h: h["n"])
+    write_state(st)
+    print(f"Saved in {show(STATE_FILE)}: {half_line(entry)}")
+    return 0
+
+
+def settle_halves(numbers: list[int], keep: bool) -> int:
+    """Take pairs off the reminder list: `keep` marks them as left out on purpose, else they are forgotten."""
+    st = load_state()
+    if st is None:
+        print(f"ERROR: {show(STATE_FILE)} is not valid JSON; fix or remove it, then try again")
+        return 1
+    halves = load_halves(st)
+    unknown = sorted(set(numbers) - {h["n"] for h in halves})
+    if unknown:
+        print("ERROR: no such number: " + ", ".join(map(str, unknown)) + ". Nothing changed")
+        return 2
+    if keep:
+        st["half_applied"] = [{**h, "kept": f"{datetime.now():%Y-%m-%d}"} if h["n"] in numbers else h for h in halves]
+    else:
+        st["half_applied"] = [h for h in halves if h["n"] not in numbers]
+    write_state(st)
+    left = sum(1 for h in st["half_applied"] if not h.get("kept"))
+    print(f"{'Left out on purpose' if keep else 'Forgotten'}: {len(set(numbers))}; still open: {left}")
+    return 0
+
+
+def half_line(h: dict) -> str:
+    why = f"; what can go wrong: {h['why']}" if h.get("why") else ""
+    return mask(f"{h['n']}. since {h.get('on', '?')}, applied: {h.get('applied')} [{h.get('applied_at')}]; "
+                f"left out: {h.get('left_out')} [{h.get('left_out_at')}]{why}")
+
+
+def print_halves(scanned: set[str]) -> None:
+    """The changes applied without the part they need, where this inventory covers both places. The others are
+    only counted: their projects were not picked."""
+    halves = load_halves(load_state() or {})
+    if not halves:
+        return
+    here = {level_key(lv) for lv in scanned}
+    now = [h for h in halves if {level_key(str(h.get("applied_at"))), level_key(str(h.get("left_out_at")))} <= here]
+    print("\n## Applied without the part they need")
+    for h in now:
+        if not h.get("kept"):
+            print(f"- {half_line(h)}")
+    for h in now:
+        if h.get("kept"):
+            print(f"- left out on purpose ({h['kept']}), don't propose it again: {half_line(h)}")
+    if len(halves) > len(now):
+        print(f"- in projects not scanned now: {len(halves) - len(now)}, not shown")
 
 
 # ---------- the projects to scan: listed first, picked by the user, saved ----------
@@ -924,6 +1158,37 @@ def show_selection() -> int:
     return 0
 
 
+def print_unchecked(scanned: set[str]) -> None:
+    """For each scanned project already in the snapshot: what changed at the user level since its last scan. A
+    project can be unchanged itself and still contradict a personal change made while it wasn't picked. Printed by
+    every inventory, not only with --since: --record counts the project as scanned after any run."""
+    snap = (load_state() or {}).get("snapshot")
+    levels = snap.get("levels") if isinstance(snap, dict) else None
+    old = {level_key(k): v for k, v in (levels if isinstance(levels, dict) else {}).items() if isinstance(v, dict)}
+    _, scans, log = scan_log(snap)
+    now = user_changes(old["user"], SEEN.get("user", {})) if "user" in old else {}
+    groups: dict[tuple[str, str], list[str]] = {}
+    unknown = []
+    for lv in sorted(scanned):
+        if lv in ("user", "desktop") or level_key(lv) not in old:
+            continue
+        s = scans.get(level_key(lv))
+        if s is None:
+            unknown.append(lv)
+            continue
+        files = merge_changes([c["files"] for c in log if c["run"] > s["run"]] + [now])
+        if files:
+            groups.setdefault((str(s.get("on", "?")), ", ".join(f"{k} {v}" for k, v in files.items())), []).append(lv)
+    if groups or unknown:
+        print("\n## Personal settings changed since these projects were last scanned")
+        print("Compare the changes with each project, also where its own files are unchanged.")
+    for (on, files), projects in sorted(groups.items()):
+        print(f"- {'; '.join(projects)} (last scan {on}): {files}")
+    if unknown:
+        print("- last scanned before the last scan was recorded per project, compare all personal settings with them "
+              "once: " + "; ".join(unknown))
+
+
 def print_changes(when: str, scanned: set[str], full: bool, picked: set[str] | None = None) -> None:
     old = {level_key(k): v for k, v in (OLD_LEVELS or {}).items() if isinstance(v, dict)}
     deleted = []
@@ -971,10 +1236,25 @@ def main() -> int:
     ap.add_argument("--selected", action="store_true", help="scan only the projects saved with --select")
     ap.add_argument("--show-selection", action="store_true", help="print the saved pick, and whether scan-and-repair "
                                                                   "has run on this machine")
+    ap.add_argument("--not-picked", action="store_true", help="list only the projects not picked, for one question "
+                                                              "the user said yes to; nothing is compared or saved")
+    ap.add_argument("--half", nargs=2, metavar=("APPLIED", "LEFT_OUT"), help="remember a change applied without the "
+                                                                             "part it needs; takes --at and --why")
+    ap.add_argument("--at", nargs=2, metavar="TARGET", help="with --half: where the applied and the left-out part "
+                                                            "belong (user, desktop or a project path)")
+    ap.add_argument("--why", help="with --half: what can go wrong without the part left out")
+    ap.add_argument("--half-done", nargs="+", type=int, metavar="N", help="forget these --half entries: complete "
+                                                                          "now, or the change is gone")
+    ap.add_argument("--half-keep", nargs="+", type=int, metavar="N", help="mark these --half entries as left out on "
+                                                                          "purpose")
     args = ap.parse_args()
 
-    standalone = [n for n, v in (("--list", args.list), ("--select", args.select), ("--show-selection",
-                                                                                  args.show_selection)) if v]
+    standalone = [n for n, v in (("--list", args.list), ("--select", args.select),
+                                 ("--show-selection", args.show_selection), ("--not-picked", args.not_picked),
+                                 ("--half", args.half), ("--half-done", args.half_done),
+                                 ("--half-keep", args.half_keep)) if v]
+    if (args.at or args.why) and not args.half:
+        ap.error("--at and --why go with --half")
     if standalone:
         others = args.project or args.since or args.memories or args.record or args.selected
         if len(standalone) > 1 or others:
@@ -985,15 +1265,25 @@ def main() -> int:
             return list_projects(args.json)
         if args.select:
             return select_projects(args.select)
-        return show_selection()
+        if args.half:
+            if not args.at:
+                ap.error("--half needs --at: where the applied and the left-out part belong")
+            return add_half(*args.half, args.at, args.why or "")
+        if args.half_done or args.half_keep:
+            return settle_halves(args.half_done or args.half_keep, keep=bool(args.half_keep))
+        if args.show_selection:
+            return show_selection()
     if args.json:
         ap.error("--json goes with --list")
-    if args.selected:
+    if args.selected or args.not_picked:
         if args.project:
             ap.error("--selected and --project don't go together")
         if not load_selection():
             print(no_pick_error())
             return 2
+    if args.not_picked:
+        scan_not_picked()
+        return 0
 
     if args.record:
         if args.project or args.since or args.memories:
@@ -1026,11 +1316,28 @@ def main() -> int:
         SINCE = args.since
 
     scanned = scan(args)
+    print_unchecked(scanned)
+    print_halves(scanned)
     if OLD_LEVELS is not None:
         print_changes(when, scanned, full=not args.project, picked=picked_keys() if args.selected else None)
     elif SINCE:
         print(f"\n{CHANGED_COUNT} listed files changed on or after {SINCE} (marked CHANGED)")
     return 0
+
+
+def scan_not_picked() -> None:
+    """The harness files of the projects --list offers that are not in the pick, for one question the user said yes
+    to: does a personal change contradict them? Nothing is compared, and nothing is saved."""
+    offered, *_ = offered_projects(load_config())
+    picked = picked_keys()
+    rest = [p for p in offered if norm(p) not in picked]
+    print("# Projects not picked for this run: read only for the question the user said yes to")
+    if not rest:
+        print("Every project that can be scanned was picked.")
+    empty = [p for p in rest
+             if not print_level("Project", Path(p), Path(p) / ".claude", False, None, False, hints=False)]
+    if empty:
+        print("\n- no Claude files of their own (only auto-memory): " + "; ".join(empty))
 
 
 def scan(args: argparse.Namespace) -> set[str]:

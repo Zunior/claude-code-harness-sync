@@ -373,6 +373,230 @@ class ChangeTrackingTests(InventoryCase):
         self.assertEqual(mark(section(out, f"## Project: {shown(alpha)}"), "CLAUDE.md"), "")
 
 
+class PersonalChangesTests(InventoryCase):
+    """The inventory names what changed at the user level since a project was last scanned, also when the project's own
+    files are unchanged and it wasn't picked in the run that made the change."""
+
+    HEAD = "## Personal settings changed since these projects were last scanned"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.sb.write(self.sb.claude / "CLAUDE.md", "# Mine\n")
+        self.alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        self.beta = self.sb.project("beta", {"CLAUDE.md": "# Beta\n"})
+
+    def run_over(self, *projects: Path) -> None:
+        self.inv("--select", *(map(str, projects)))
+        self.inv("--record", "--selected")
+
+    def unchecked(self, *projects: Path) -> str:
+        """The section on personal changes in the inventory of a run over `projects`, '' when there is none. It is the
+        same in a suggestion run, which doesn't pass --since last."""
+        self.inv("--select", *(map(str, projects)))
+        found = []
+        for args in (("--selected",), ("--since", "last", "--selected")):
+            out = self.inv(*args)
+            found.append(section(out, self.HEAD).strip() + "\n" if self.HEAD in out else "")
+        self.assertEqual(*found)
+        return found[0]
+
+    def test_a_project_left_out_when_a_personal_change_was_made_is_named_when_it_is_picked_again(self):
+        self.run_over(self.alpha, self.beta)
+        self.sb.write(self.sb.claude / "CLAUDE.md", "# Mine\n\nNever amend a commit.\n")
+        self.sb.write(self.sb.claude / "skills" / "tidy" / "SKILL.md", "---\nname: tidy\n---\nTidy.\n")
+        self.sb.write(self.sb.claude / "skills" / "tidy" / "notes.md", "Notes.\n")
+        self.run_over(self.alpha)  # beta wasn't picked: never compared with the two changes
+
+        self.assertEqual(self.unchecked(self.alpha), "")
+        out = self.unchecked(self.alpha, self.beta)
+        self.assertRegex(out, rf"\n- {re.escape(shown(self.beta))} \(last scan \d{{4}}-\d\d-\d\d\): "
+                              r"CLAUDE\.md changed, skills/tidy/ new\n")
+        self.assertNotIn(shown(self.alpha), out)
+
+        self.run_over(self.alpha, self.beta)
+        self.assertEqual(self.unchecked(self.beta), "")
+        self.assertEqual(self.state()["snapshot"]["user_changes"], [])  # every project was compared: nothing is kept
+
+    def test_changes_of_several_runs_and_since_the_last_one_add_up(self):
+        self.sb.write(self.sb.claude / "hooks" / "guard.py", "print(1)\n")
+        self.run_over(self.alpha, self.beta)
+        self.sb.write(self.sb.claude / "rules" / "style.md", "# Style\n")
+        self.run_over(self.alpha)
+        self.sb.write(self.sb.claude / "rules" / "style.md", "# Style, second version\n")
+        self.run_over(self.alpha)
+        (self.sb.claude / "hooks" / "guard.py").unlink()  # by hand, after the last run
+        out = self.unchecked(self.alpha, self.beta)
+        self.assertRegex(out, rf"{re.escape(shown(self.alpha))} \(last scan [\d-]+\): hooks/guard\.py deleted\n")
+        self.assertRegex(out, rf"{re.escape(shown(self.beta))} \(last scan [\d-]+\): "
+                              r"hooks/guard\.py deleted, rules/style\.md new\n")
+
+    def test_a_snapshot_from_before_scans_were_recorded_asks_for_one_full_comparison(self):
+        self.run_over(self.alpha, self.beta)
+        st = self.state()
+        for key in ("run", "scans", "user_changes"):
+            del st["snapshot"][key]
+        self.sb.write_json(self.state_file, st)
+        self.assertIn("compare all personal settings with them once: " + "; ".join(map(shown, (self.alpha, self.beta))),
+                      self.unchecked(self.alpha, self.beta))
+        self.run_over(self.alpha)
+        out = self.unchecked(self.alpha, self.beta)
+        self.assertIn(f"with them once: {shown(self.beta)}\n", out)
+        self.assertNotIn(shown(self.alpha), out)
+
+    def test_a_new_project_is_reviewed_in_full_and_not_listed_here(self):
+        self.run_over(self.alpha)
+        self.sb.write(self.sb.claude / "CLAUDE.md", "# Mine, second version\n")
+        out = self.unchecked(self.alpha, self.beta)
+        self.assertIn(shown(self.alpha), out)
+        self.assertNotIn(shown(self.beta), out)
+
+
+class HalfAppliedTests(InventoryCase):
+    """--half remembers a change applied without the part it needs, until --half-done."""
+
+    HEAD = "## Applied without the part they need"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha\n"})
+        self.beta = self.sb.project("beta", {"CLAUDE.md": "# Beta\n"})
+
+    def test_a_half_applied_change_is_listed_when_both_places_are_scanned(self):
+        self.inv("--half", "Never amend a commit", "Switch it off here", "--at", "user", str(self.beta),
+                 "--why", "two contradicting rules")
+        self.inv("--half", "Use the review skill", "Add the review skill", "--at", str(self.alpha), "User")
+        self.inv("--select", str(self.alpha))
+        out = section(self.inv("--selected"), self.HEAD)
+        self.assertRegex(out, rf"\n- 2\. since [\d-]+, applied: Use the review skill \[{re.escape(shown(self.alpha))}\]; "
+                              r"left out: Add the review skill \[user\]\n")
+        self.assertNotIn("amend", out)
+        self.assertIn("- in projects not scanned now: 1, not shown", out)
+        self.inv("--select", "all")
+        out = section(self.inv("--since", "last", "--selected"), self.HEAD)
+        self.assertIn(f"left out: Switch it off here [{shown(self.beta)}]; what can go wrong: two contradicting rules",
+                      out)
+        self.assertNotIn("not shown", out)
+
+    def test_the_same_pair_is_kept_once_and_settling_it_ends_the_reminder(self):
+        for why in ("first reason", "second reason"):
+            self.inv("--half", "A", "B", "--at", "user", str(self.beta), "--why", why)
+        self.inv("--half", "C", "D", "--at", "user", "desktop")
+        self.assertEqual([(h["n"], h["why"]) for h in self.state()["half_applied"]], [(1, "second reason"), (2, "")])
+        self.assertIn("no such number: 7. Nothing changed", self.inv("--half-done", "1", "7", code=2))
+        self.assertEqual(len(self.state()["half_applied"]), 2)
+        self.assertIn("Forgotten: 2; still open: 0", self.inv("--half-done", "1", "2"))
+        self.assertNotIn(self.HEAD, self.inv())
+
+    def test_a_part_left_out_on_purpose_stays_listed_as_such_until_the_pair_comes_up_anew(self):
+        pair = ("--half", "A", "B", "--at", "user", str(self.beta))
+        self.inv(*pair)
+        self.inv("--half", "C", "D", "--at", "user", "desktop")
+        self.assertIn("Left out on purpose: 1; still open: 1", self.inv("--half-keep", "1"))
+        out = section(self.inv(), self.HEAD)
+        self.assertRegex(out, r"\n- 2\. since [^\n]*applied: C[^\n]*\n- left out on purpose \([\d-]+\), don't propose it "
+                              r"again: 1\. since [^\n]*applied: A")
+        self.inv(*pair)
+        self.assertNotIn("on purpose", self.inv())
+
+    def test_a_target_that_is_no_place_saves_nothing(self):
+        self.assertIn("Nothing saved", self.inv("--half", "A", "B", "--at", "user", "no-such-folder", code=2))
+        self.assertIn("Nothing saved", self.inv("--half", "A", " ", "--at", "user", "user", code=2))
+        self.assertFalse(self.state_file.exists())
+        self.inv("--half", "A", "B", code=2)
+        self.inv("--why", "a reason alone", code=2)
+
+    def test_the_record_of_a_run_keeps_them(self):
+        self.inv("--half", "A", "B", "--at", "user", "user")
+        self.inv("--select", "all")
+        self.inv("--record", "--selected")
+        self.assertEqual(len(self.state()["half_applied"]), 1)
+
+
+class NotPickedTests(InventoryCase):
+    def test_not_picked_reads_the_other_projects_alone_and_saves_nothing(self):
+        alpha = self.sb.project("alpha", {"CLAUDE.md": "# Alpha heading\n"})
+        beta = self.sb.project("beta", {"CLAUDE.md": "# Beta heading\n"})
+        gamma = self.sb.project("gamma", {"notes.txt": "Nothing for Claude.\n"})
+        self.memory(gamma)
+        self.sb.project("excluded-one", {"CLAUDE.md": "# Excluded heading\n"})
+        self.sb.write(self.sb.claude / "CLAUDE.md", "# Mine heading\n")
+        self.inv("--select", str(alpha))
+        before = self.state_file.read_bytes()
+        out = self.inv("--not-picked")
+        self.assertIn("headings: # Beta heading", section(out, f"## Project: {shown(beta)}"))
+        self.assertIn(f"- no Claude files of their own (only auto-memory): {shown(gamma)}\n", out)
+        for absent in ("Alpha heading", "Mine heading", "Excluded heading", "## Claude Desktop", "NEW"):
+            self.assertNotIn(absent, out)
+        self.assertEqual(self.state_file.read_bytes(), before)
+        self.inv("--select", "all")
+        self.assertIn("Every project that can be scanned was picked.", self.inv("--not-picked"))
+
+    def test_not_picked_without_a_saved_pick_or_with_another_option_stops(self):
+        self.assertIn("ERROR: no saved pick", self.inv("--not-picked", code=2))
+        self.inv("--not-picked", "--record", code=2)
+
+
+class SharedProjectTests(InventoryCase):
+    """A committed file of a project whose repository has a remote gets a line naming what only this user has."""
+
+    LINE = "only on this computer, colleagues don't have it: "
+    TEXT = ("# Shared\n"
+            "Run /tidy-notes before a commit, or ask the `judge` agent.\n"
+            "The guard is ~/.claude/hooks/no-push.py; see also /tidy-notes/readme and a judge of character.\n"
+            "Use /own-skill. Logins are in ~/.ssh and ~/.claude/.credentials.json.\n"
+            "Call acme-tools:lint, never team-tools:lint.\n")
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name in ("tidy-notes", "own-skill", "unused"):
+            self.sb.write(self.sb.claude / "skills" / name / "SKILL.md", f"---\nname: {name}\n---\nText.\n")
+        self.sb.write(self.sb.claude / "agents" / "judge.md", "---\nname: judge\n---\nText.\n")
+        self.sb.write(self.sb.claude / "hooks" / "no-push.py", "print(1)\n")
+        self.sb.write_json(self.sb.claude / "plugins" / "installed_plugins.json", {"plugins": {
+            f"{n}@acme": [{"scope": "user", "version": "1.0.0", "installPath": str(self.sb.home / n)}]
+            for n in ("acme-tools", "team-tools")}})
+        self.root = self.sb.project("shared", {
+            "CLAUDE.md": self.TEXT, "CLAUDE.local.md": "My own /tidy-notes.\n",
+            ".claude/skills/own-skill/SKILL.md": "---\nname: own-skill\n---\nText.\n",
+            ".claude/settings.json": json.dumps({"enabledPlugins": {"team-tools@acme": True}})})
+        self.sb.git(self.root, "init", "-q")
+        self.sb.git(self.root, "add", "CLAUDE.md", ".claude")
+
+    def shared(self, *args) -> str:
+        r = self.sb.run(INVENTORY, *args)  # with git, unlike the other tests
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return section(r.stdout, f"## Project: {shown(self.root)}")
+
+    def test_what_only_this_user_has_is_named_once_a_remote_exists(self):
+        self.assertNotIn(self.LINE, self.shared("--project", str(self.root)))  # no remote: nobody else has it
+        self.sb.git(self.root, "remote", "add", "origin", "https://example.invalid/shared.git")
+        out = self.shared("--project", str(self.root))
+        self.assertEqual(out.count(self.LINE), 1, out)  # CLAUDE.local.md isn't committed
+        line = next(x for x in out.splitlines() if self.LINE in x)
+        self.assertEqual(sorted(line.split(self.LINE)[1].split(", ")), sorted([
+            "skill tidy-notes (line 2)", "agent judge (line 2)", "hook no-push.py (line 3)",
+            "plugin acme-tools (line 5)"]))
+
+    def test_a_part_the_project_holds_counts_once_it_is_committed(self):
+        self.sb.git(self.root, "remote", "add", "origin", "https://example.invalid/shared.git")
+        copy = ".claude/skills/tidy-notes/SKILL.md"
+        self.sb.write(self.root / copy, "---\nname: tidy-notes\n---\nText.\n")
+        self.assertIn("skill tidy-notes (line 2, in the project but not committed)",
+                      self.shared("--project", str(self.root)))
+        self.sb.git(self.root, "add", copy)
+        self.assertNotIn("tidy-notes (line", self.shared("--project", str(self.root)))
+
+    def test_a_path_in_the_home_folder_is_named_in_any_spelling(self):
+        self.sb.git(self.root, "remote", "add", "origin", "https://example.invalid/shared.git")
+        home = self.sb.home.as_posix()
+        spellings = [home + "/tools/run.py"]
+        if os.name == "nt":
+            spellings += [(home + "/tools/run.py").replace("/", "\\"), f"/{home[0].lower()}{home[2:]}/tools/run.py"]
+        for s in spellings:
+            self.sb.write(self.root / "CLAUDE.md", f"Run {s} first.\n")
+            self.assertIn(f"{self.LINE}{s} (line 1)\n", self.shared("--project", str(self.root)))
+
+
 class InvalidStateTests(InventoryCase):
     BROKEN = b'{"selection": {"projects": [\n'
 
