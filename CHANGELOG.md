@@ -3,6 +3,12 @@
 What changed in each release of the `harness-toolkit` plugin (`harness` until 0.8.0). The version is `version` in
 `.claude-plugin/plugin.json`; an installed plugin updates when it changes.
 
+## Unreleased
+
+- **The security check no longer reports this plugin itself** as holding a password. It mistook one of its own search
+  patterns for a login, and advised turning the plugin off.
+- A placeholder password (`changeme`) no longer hides a real one later on the same line.
+
 ## 0.10.0 — 2026-12-25
 
 - **Changes that belong together now say so.** In the scan-and-repair report, a change that needs another one names it

@@ -147,7 +147,9 @@ CWE 5.0 renamed CWE-356 on 2026-10-28. Its old name was "Product UI does not War
 - **Skipped:** placeholders (`<...>`, `***`, `changeme`, `your-...`, `example...`, and the token styles of
   deployment tools: `@@NAME@@`, `#{NAME}#`, `__NAME__`) and references (`${VAR}`, `%VAR%`, `$VAR`, `env:`,
   `op://`, `keychain:`). A backslash ends a URL's user, password or an assigned value, so a string literal with
-  `\n` escapes (`host:8080\nuser=...\npassword=@@X@@`) is not read as one long password.
+  `\n` escapes (`host:8080\nuser=...\npassword=@@X@@`) is not read as one long password. A password in a known
+  format without any letter or digit is skipped too: it is a piece of a search pattern (`op://.*|keychain:.*|@`),
+  such as the ones in `security.py` itself. A skipped value doesn't hide a real one later on the same line.
 - **Severity:**
   - a known format in a file tracked in a git repository with a remote is Critical, since it is treated as exposed;
   - a secret in a committed file is High;
@@ -291,7 +293,7 @@ The **Kind** column says how sure a match is:
 
 1. Add the pattern to `KNOWN_SECRETS` in `security.py`. A context pattern needs its own check next to the
    assigned-value rule. When a part of the match can be a placeholder, capture that part as group 1: the script
-   skips placeholders and `${...}` references there.
+   skips placeholders, `${...}` references and values without a letter or digit there.
 2. Add a fake value, built at runtime so the script holds no literal token, to the test harness. Then check two
    things: the finding appears, and the value doesn't appear anywhere in the output.
 3. Run the check read-only on your own machine and look at every new finding for false alarms.

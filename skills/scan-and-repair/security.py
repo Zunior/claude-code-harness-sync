@@ -553,12 +553,13 @@ def address_login(address: str) -> bool:
 
 
 def known_secret(text: str) -> str | None:
-    """The kind of the first known-format secret in `text`, skipping placeholders and variable references."""
+    """The kind of the first known-format secret in `text`, skipping placeholders, variable references and values
+    without a letter or digit: those are pieces of a search pattern (`op://.*|keychain:.*|@`), not a password."""
     for name, pat in KNOWN_SECRETS:
-        m = pat.search(text)
-        if m and not (m.groups() and m.group(1) is not None
-                      and (PLACEHOLDER.match(m.group(1)) or m.group(1)[:1] in "$%{<*")):
-            return name
+        for m in pat.finditer(text):
+            val = m.group(1) if m.groups() else None
+            if val is None or not (PLACEHOLDER.match(val) or val[:1] in "$%{<*" or not any(map(str.isalnum, val))):
+                return name
     return None
 
 

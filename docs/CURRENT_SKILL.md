@@ -407,6 +407,9 @@ and every picked project, whatever the mode; in suggestion mode only Critical an
     items read, Jira edited and the browser driven without asking.
   - Two false positives were dropped: secret names in a `gcloud` command and in a hook test.
   - A third, placeholders in a string with `\n` escapes, was fixed in the script during the run.
+- **Installed from the public catalog** (2026-12-25): the check reported a search pattern in its own `security.py`
+  as a High password, with the advice to turn the plugin off. Fixed the same day; a test now checks this plugin's own
+  files as an installed plugin.
 - **Patterns and sources** in detail, the 65 secret formats recognised today,
   18 to add later, the guardrail coverage check (section 5) and the plugin check (section 6):
   [SECURITY_PATTERNS.md](SECURITY_PATTERNS.md).

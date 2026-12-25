@@ -332,6 +332,25 @@ class NoValueIsPrinted(SecurityCase):
         self.assertEqual({next((e for e in expected if f["where"].endswith(e)), f["where"]) for f in found}, expected,
                          self.describe(found))
 
+    def test_a_search_pattern_is_no_password_and_hides_none_after_it(self):
+        """`op://.*|keychain:.*|@` has the shape of scheme://user:password@host, but its password has no letter or
+        digit. A real password later on the same line is still reported."""
+        after_pattern = self.fakes.plain("connection password after a search pattern", 20)
+        after_placeholder = self.fakes.plain("connection password after a placeholder", 20)
+        pattern = r"(env:.*|op://.*|keychain:.*|@@\w+@@)"
+        root = self.sb.project("patterns", {"CLAUDE.md": "\n".join([
+            "# Patterns",
+            "Skip these values: " + pattern,
+            "Both " + pattern + " and postgres://app:" + after_pattern.value + "@db.internal.invalid/app",
+            "From redis://:changeme@old.internal.invalid to redis://:" + after_placeholder.value
+            + "@new.internal.invalid",
+        ]) + "\n"})
+        _, findings = self.scan()
+        found = [f for f in findings if f["check"] in SECRET_CHECKS]
+        self.assertEqual(sorted(f["line"] for f in found),
+                         [line_no(root / "CLAUDE.md", "Both "), line_no(root / "CLAUDE.md", "From redis")],
+                         self.describe(found))
+
 
 # ---------- the project pick ----------
 
@@ -945,6 +964,18 @@ class PluginCheck(SecurityCase):
         self.assertNoValue(text, "security.py")
         self.assertIn("- tool@acme 1.0.0 (installed for user): 3 hooks, 2 MCP servers, 1 monitor, 1 bin file, "
                       "1 skill;", text)
+
+    def test_this_plugins_own_files_are_not_reported_as_secrets(self):
+        """Installed from a catalog, this plugin is checked like any other: its search patterns are no secrets."""
+        files = {p.relative_to(support.REPO).as_posix(): p.read_text(encoding="utf-8")
+                 for part in (".claude-plugin", "hooks", "skills") for p in (support.REPO / part).rglob("*")
+                 if p.is_file() and "__pycache__" not in p.parts}
+        self.install("harness-toolkit@acme", "1.0.0", files)
+        _, findings = self.scan()
+        mine = self.plugin_findings(findings, "harness-toolkit@acme")
+        self.assertTrue(any(f["file"].endswith("/scan-and-repair/security.py") for f in mine),
+                        "security.py was not checked:\n" + self.describe(mine))
+        self.assertEqual([f for f in mine if f["check"] == "secret-in-file"], [], self.describe(mine))
 
     def test_company_and_anthropic_plugins_and_plugins_turned_off_are_skipped(self):
         self.install("team-tool@team-cat", "1.0.0", self.bad_hook())
